@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Check, CircleAlert, LogOut, Plus, ShieldCheck, Upload, Users } from 'lucide-react';
 import { accuracyDeclaration, regions } from './data.js';
-import { apiRequest, useAuth } from './auth.jsx';
+import { apiRequest, resolveMediaUrl, useAuth } from './auth.jsx';
 
 const blankProfile = {
   name: '', photoUrl: '', state: '', district: '', constituency: '', municipality: '', ward: '',
@@ -264,6 +264,18 @@ function ReviewList({ title, items, render, empty }) {
   return <section className="admin-queue"><div className="admin-queue-title"><h3>{title}</h3><span>{items.length}</span></div>{items.length ? items.map(render) : <p className="queue-empty">{empty}</p>}</section>;
 }
 
+function ReviewField({ label, value }) {
+  const content = Array.isArray(value) ? value.filter(Boolean).join(', ') : value;
+  return <div><dt>{label}</dt><dd>{content || 'Not provided'}</dd></div>;
+}
+
+function ReviewMedia({ url }) {
+  const resolvedUrl = resolveMediaUrl(url);
+  return /\.(mp4|webm)(?:[?#]|$)/i.test(url)
+    ? <video src={resolvedUrl} controls preload="metadata" aria-label="Submitted post video" />
+    : <a href={resolvedUrl} target="_blank" rel="noopener noreferrer"><img src={resolvedUrl} alt="Uploaded post attachment" loading="lazy" /></a>;
+}
+
 export function AdminDashboard() {
   const { token, user, signOut } = useAuth();
   const [accounts, setAccounts] = useState([]);
@@ -408,8 +420,8 @@ export function AdminDashboard() {
     </section>
     <div className="admin-queues">
       <ReviewList title="Pending accounts" items={accounts} empty="No accounts waiting for approval." render={(item) => <div className="review-row" key={item.id}><div><strong>{item.email}</strong><small>Registered {new Date(item.createdAt).toLocaleDateString()}</small></div><div><button className="button button-dark" onClick={() => act(`admin/accounts/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/accounts/${item.id}/reject`)}>Reject</button></div></div>} />
-      <ReviewList title="Profile submissions" items={profiles} empty="No profile submissions waiting for review." render={(item) => <div className="review-row review-row-wrap" key={item.id}><div><strong>{item.name} · {item.title}</strong><small>{item.constituency}, {item.district}, {item.state}</small><p>{item.bio}</p></div><div><button className="button button-dark" onClick={() => act(`admin/profiles/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/profiles/${item.id}/reject`, 'POST', { note: 'Please update and resubmit your profile.' })}>Request changes</button></div></div>} />
-      <ReviewList title="Posts awaiting review" items={posts} empty="No posts waiting for review." render={(item) => <div className="review-row review-row-wrap" key={item.id}><div><strong>{item.title}</strong><small>{item.author} · {item.category}</small><p>{item.description}</p></div><div><button className="button button-dark" onClick={() => act(`admin/posts/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/posts/${item.id}/reject`)}>Reject</button></div></div>} />
+      <ReviewList title="Profile submissions" items={profiles} empty="No profile submissions waiting for review." render={(item) => <div className="review-row review-row-wrap" key={item.id}><div><strong>{item.name} · {item.title}</strong><small>{[item.constituency, item.district, item.state].filter(Boolean).join(', ')}</small><details className="review-details"><summary>View submitted profile</summary><div className="review-detail-content">{item.photoUrl && <a className="review-profile-photo" href={resolveMediaUrl(item.photoUrl)} target="_blank" rel="noopener noreferrer"><img src={resolveMediaUrl(item.photoUrl)} alt={`${item.name} profile`} /></a>}<dl className="review-detail-grid"><ReviewField label="Full name" value={item.name} /><ReviewField label="Public office" value={item.title} /><ReviewField label="State / Union Territory" value={item.state} /><ReviewField label="District" value={item.district} /><ReviewField label="Constituency" value={item.constituency} /><ReviewField label="Municipality" value={item.municipality} /><ReviewField label="Ward" value={item.ward} /><ReviewField label="Party affiliation" value={item.party} /><ReviewField label="Serving status" value={item.status} /><ReviewField label="Public contact" value={item.publicContact} /><ReviewField label="Biography" value={item.bio} /><ReviewField label="Previous positions" value={item.previousRoles} /><ReviewField label="Education & professional background" value={item.education} /><ReviewField label="Future positions or constituencies" value={item.intendedContests} /></dl></div></details></div><div><button className="button button-dark" onClick={() => act(`admin/profiles/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/profiles/${item.id}/reject`, 'POST', { note: 'Please update and resubmit your profile.' })}>Request changes</button></div></div>} />
+      <ReviewList title="Posts awaiting review" items={posts} empty="No posts waiting for review." render={(item) => <div className="review-row review-row-wrap" key={item.id}><div><strong>{item.title}</strong><small>{item.author} · {item.category}</small><details className="review-details"><summary>View submitted post</summary><div className="review-detail-content"><dl className="review-detail-grid"><ReviewField label="Post title" value={item.title} /><ReviewField label="Submitted by" value={item.author} /><ReviewField label="Category" value={item.category} /><ReviewField label="State" value={item.state} /><ReviewField label="Location" value={item.location} /><ReviewField label="Submitted" value={item.date ? new Date(item.date).toLocaleString() : ''} /><ReviewField label="Update" value={item.description} /></dl>{item.mediaUrls?.length > 0 && <div className="review-media-grid">{item.mediaUrls.map((url) => <ReviewMedia key={url} url={url} />)}</div>}</div></details></div><div><button className="button button-dark" onClick={() => act(`admin/posts/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/posts/${item.id}/reject`)}>Reject</button></div></div>} />
       <ReviewList title="Comments awaiting review" items={comments} empty="No comments waiting for review." render={(item) => <div className="review-row review-row-wrap" key={item.id}><div><strong>Post {item.postId}</strong><p>{item.body}</p></div><div><button className="button button-dark" onClick={() => act(`admin/comments/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/comments/${item.id}/reject`)}>Reject</button></div></div>} />
     </div>
   </main>;

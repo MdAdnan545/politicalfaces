@@ -77,7 +77,7 @@ function Header() {
     <div className="header-inner">
       <Link to="/" className="brand" aria-label="The Political Face home">
         <span className="brand-mark"><Landmark size={21} strokeWidth={2.2} /></span>
-        <span className="brand-copy">the political face<span>PUBLIC SERVICE, MADE VISIBLE</span></span>
+        <span className="brand-copy">The Political Face<span>PUBLIC SERVICE, MADE VISIBLE</span></span>
       </Link>
       <button className="mobile-menu" aria-label="Toggle navigation" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
       <nav className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
@@ -486,7 +486,7 @@ function ProfilePage() {
 function NotFound() { return <main className="profile-missing"><h1>Page not found</h1><Link to="/" className="button button-dark">Return home <ArrowRight size={16} /></Link></main>; }
 
 function Footer() {
-  return <footer className="site-footer"><div className="footer-main"><Link to="/" className="brand footer-brand"><span className="brand-mark"><Landmark size={21} /></span><span className="brand-copy">the political face<span>PUBLIC SERVICE, MADE VISIBLE</span></span></Link><p>A public directory for India's representatives and the communities they serve.</p><div className="footer-links"><Link to="/directory">Directory</Link><Link to="/find">Find your public servant</Link><a href="/#about">About the platform</a></div></div><div className="footer-bottom"><span>© 2026 The Political Face · An independent public directory</span><span><ShieldCheck size={14} /> Contributors are responsible for submitted information.</span></div></footer>;
+  return <footer className="site-footer"><div className="footer-main"><Link to="/" className="brand footer-brand"><span className="brand-mark"><Landmark size={21} /></span><span className="brand-copy">The Political Face<span>PUBLIC SERVICE, MADE VISIBLE</span></span></Link><p>A public directory for India's representatives and the communities they serve.</p><div className="footer-links"><Link to="/directory">Directory</Link><Link to="/find">Find your public servant</Link><a href="/#about">About the platform</a></div></div><div className="footer-bottom"><span>© 2026 The Political Face · An independent public directory</span><span><ShieldCheck size={14} /> Contributors are responsible for submitted information.</span></div></footer>;
 }
 
 export default function App() {
