@@ -24,7 +24,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.data.mongodb.auto-index-creation=false")
+@SpringBootTest(properties = {
+		"spring.data.mongodb.uri=mongodb://localhost:27017/politicalface",
+		"spring.data.mongodb.auto-index-creation=false"
+})
 @AutoConfigureMockMvc
 class Top100ApplicationTests {
 

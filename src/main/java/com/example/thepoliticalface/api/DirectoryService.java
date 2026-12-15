@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -83,8 +84,12 @@ public class DirectoryService {
 	}
 
 	public RepresentativeDocument requireOwnedProfile(String accountId) {
-		return representatives.findByAccountId(accountId)
+		return findOwnedProfile(accountId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Submit your profile before creating public posts."));
+	}
+
+	public Optional<RepresentativeDocument> findOwnedProfile(String accountId) {
+		return representatives.findByAccountId(accountId);
 	}
 
 	public static Representative toRepresentative(RepresentativeDocument person) {

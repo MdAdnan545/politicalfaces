@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Check, ChevronDown,
@@ -8,11 +8,49 @@ import {
 import { accuracyDeclaration, regions, unavailableMessage } from './data.js';
 import { AdminDashboard, LoginPage, RepresentativeDashboard } from './AccountPages.jsx';
 import InvitationRegistrationPage from './AccountPages.jsx';
-import { apiRequest, useAuth } from './auth.jsx';
+import { apiRequest, resolveMediaUrl, useAuth } from './auth.jsx';
 import BoundaryMap from './BoundaryMap.jsx';
+import { IndiaMap } from 'indiamap';
 
 const API = import.meta.env.VITE_API_BASE_URL || '';
 const avatarColors = ['sage', 'sand', 'lilac', 'blue', 'yellow', 'rose'];
+
+function IndiaMapWithLabels({ onClick, onHover }) {
+  const mapRef = useRef(null);
+  useEffect(() => {
+    const svg = mapRef.current?.querySelector('svg');
+    if (!svg) return undefined;
+    const labels = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    labels.setAttribute('aria-hidden', 'true');
+    labels.setAttribute('class', 'india-map-labels');
+
+    svg.querySelectorAll('path[id][name]').forEach((path) => {
+      const bounds = path.getBBox();
+      if (!bounds.width || !bounds.height) return;
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('x', String(bounds.x + bounds.width / 2));
+      label.setAttribute('y', String(bounds.y + bounds.height / 2));
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('dominant-baseline', 'central');
+      label.setAttribute('class', 'india-map-label');
+      label.textContent = path.getAttribute('name');
+      labels.appendChild(label);
+    });
+
+    svg.appendChild(labels);
+    return () => labels.remove();
+  }, []);
+
+  return <div ref={mapRef} className="india-map-container">
+    <IndiaMap
+      width="100%"
+      height="100%"
+      zoom={1}
+      onClick={onClick}
+      onHover={onHover}
+    />
+  </div>;
+}
 
 function usePublicData(path) {
   const [result, setResult] = useState({ items: [], loading: true, error: '' });
@@ -55,7 +93,7 @@ function Header() {
 }
 
 function Avatar({ initials, color, size = 'normal', photoUrl }) {
-  return <span className={`avatar avatar-${color || 'sage'} avatar-${size}`}>{photoUrl ? <img src={photoUrl} alt="" /> : initials || 'TP'}</span>;
+  return <span className={`avatar avatar-${color || 'sage'} avatar-${size}`}>{photoUrl ? <img src={resolveMediaUrl(photoUrl)} alt="" /> : initials || 'TP'}</span>;
 }
 
 function getInitials(name = '') {
@@ -165,8 +203,8 @@ function PostCard({ post, index = 0 }) {
       <div className="post-art-lines" />
       <span className="post-category">{post.category}</span>
       {post.mediaUrls?.[0] ? post.mediaUrls[0].match(/\.(mp4|webm)(?:$|\?)/i) ?
-        <video className="post-media" src={post.mediaUrls[0]} controls preload="metadata" /> :
-        <img className="post-media" src={post.mediaUrls[0]} alt="" loading="lazy" /> :
+        <video className="post-media" src={resolveMediaUrl(post.mediaUrls[0])} controls preload="metadata" /> :
+        <img className="post-media" src={resolveMediaUrl(post.mediaUrls[0])} alt="" loading="lazy" /> :
         <span className="post-art-illustration">{index % 2 === 0 ? <Landmark size={42} strokeWidth={1.2} /> : <BookOpenText size={42} strokeWidth={1.2} />}</span>}
       <span className="post-art-caption">{post.location}</span>
     </div>
@@ -295,6 +333,8 @@ function DirectoryPage() {
 }
 
 function FindPage() {
+  const navigate = useNavigate();
+  const { name: routeStateName } = useParams();
   const [selectedState, setSelectedState] = useState('');
   const [selectedStateCode, setSelectedStateCode] = useState('');
   const [selectedAreas, setSelectedAreas] = useState([]);
@@ -303,6 +343,15 @@ function FindPage() {
   const [boundaryError, setBoundaryError] = useState('');
   const [popup, setPopup] = useState(false);
   const representatives = usePublicData('representatives');
+  useEffect(() => {
+    if (!routeStateName) return;
+    const region = regions.find((item) => item.name.toLowerCase() === routeStateName.toLowerCase());
+    if (!region) return;
+    const boundaryCode = stateBoundaries.features.find((feature) => feature.properties.name === region.name)?.properties.code;
+    if (selectedState !== region.name || (!selectedStateCode && boundaryCode)) {
+      chooseRegion({ ...region, code: boundaryCode });
+    }
+  }, [routeStateName, selectedState, selectedStateCode, stateBoundaries]);
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${API}/api/public/boundaries?level=STATE`, { signal: controller.signal })
@@ -336,20 +385,27 @@ function FindPage() {
     setSelectedStateCode(region.code || stateBoundaries.features.find((feature) => feature.properties.name === region.name)?.properties.code || '');
     setSelectedAreas([]);
   }
+  function clearRegion() {
+    setSelectedState('');
+    setSelectedStateCode('');
+    setSelectedAreas([]);
+    if (routeStateName) navigate('/find');
+  }
   function chooseArea(area) { setSelectedAreas((current) => [...current, area]); }
   function goToArea(index) { setSelectedAreas((current) => current.slice(0, index)); }
   const childrenLevel = currentFeatures[0]?.properties.level || '';
+  if (routeStateName && !regions.some((region) => region.name.toLowerCase() === routeStateName.toLowerCase())) return <NotFound />;
   return <main className="page-shell find-page">
     <div className="page-heading find-heading"><p className="eyebrow"><span className="kicker-line" /> INDIA, FROM LOCAL TO NATIONAL</p><h1>Find your public<br /><span>servant here.</span></h1><p>Choose your state, then explore districts and the people serving your area.</p></div>
     <div className="find-layout">
       <div className="region-panel">
-        <div className="panel-heading"><div><p className="eyebrow">STEP {selectedState ? String(selectedAreas.length + 2).padStart(2, '0') : '01'}</p><h2>{lastArea?.name || selectedState || 'Choose a state or UT'}</h2></div>{selectedState && <button className="subtle-button" onClick={() => { setSelectedState(''); setSelectedStateCode(''); setSelectedAreas([]); }}><ArrowLeft size={15} /> All regions</button>}</div>
+        <div className="panel-heading"><div><p className="eyebrow">STEP {selectedState ? String(selectedAreas.length + 2).padStart(2, '0') : '01'}</p><h2>{lastArea?.name || selectedState || 'Choose a state or UT'}</h2></div>{selectedState && <button className="subtle-button" onClick={clearRegion}><ArrowLeft size={15} /> All regions</button>}</div>
         {!selectedState ? <>
           <p className="panel-subtitle">Select a region to begin exploring its public directory.</p>
           <div className="region-count"><span>STATES</span><strong>28</strong><span>UNION TERRITORIES</span><strong>8</strong></div>
           <div className="region-list">{regions.map((region) => <button key={region.name} className="region-option" onClick={() => chooseRegion(region)}><span className="region-dot" /><span>{region.name}</span><small>{region.type === 'State' ? 'STATE' : 'UT'}</small><ArrowRight size={15} /></button>)}</div>
         </> : <>
-          <div className="breadcrumb-row"><button onClick={() => { setSelectedState(''); setSelectedStateCode(''); setSelectedAreas([]); }}>India</button><span>/</span><button onClick={() => setSelectedAreas([])}>{selectedState}</button>
+          <div className="breadcrumb-row"><button onClick={clearRegion}>India</button><span>/</span><button onClick={() => setSelectedAreas([])}>{selectedState}</button>
             {selectedAreas.map((area, index) => <span className="breadcrumb-entry" key={area.code}><span>/</span>{index < selectedAreas.length - 1 ? <button onClick={() => goToArea(index + 1)}>{area.name}</button> : <strong>{area.name}</strong>}</span>)}</div>
           {currentFeatures.length > 0 && <><p className="panel-subtitle">Choose a {childrenLevel.toLowerCase()} to continue exploring.</p><div className="district-grid">{currentFeatures.map((feature) => <button className="district-option" key={feature.properties.code} onClick={() => chooseArea(feature.properties)}><MapPin size={16} /><span>{feature.properties.name}</span><ArrowUpRight size={15} /></button>)}</div></>}
           {currentFeatures.length === 0 && <div className="empty-district"><MapPin size={23} /><strong>{boundaryError ? 'Boundary data unavailable' : 'No child boundaries imported'}</strong><span>{boundaryError || `Import licensed GeoJSON boundaries for ${lastArea?.name || selectedState} to browse the next administrative level.`}</span></div>}
@@ -362,8 +418,16 @@ function FindPage() {
       </div>
       <div className="region-visual">
         <div className="visual-topline"><span><span className="live-dot" /> INDIA REGION GUIDE</span><span>36 REGIONS</span></div>
-        <div className="region-illustration"><BoundaryMap data={mapData} level={selectedState ? childrenLevel || 'DISTRICT' : 'STATE'} onSelect={(place) => selectedState ? chooseArea(place) : chooseRegion(place)} /></div>
-        <div className="visual-legend"><span><i /> Sourced administrative boundaries</span><span>Map tiles © OpenStreetMap contributors</span></div>
+        <div className="region-illustration">{selectedState
+          ? <BoundaryMap data={mapData} level={childrenLevel || 'DISTRICT'} onSelect={chooseArea} />
+          : <IndiaMapWithLabels
+            onClick={(state) => {
+              chooseRegion(state);
+              navigate(`/state/${encodeURIComponent(state.name)}`);
+            }}
+            onHover={(state) => console.log('Hovered:', state.name)}
+          />}</div>
+        <div className="visual-legend"><span><i /> {selectedState ? 'Sourced administrative boundaries' : 'Click a state or UT to explore'}</span><span>{selectedState ? 'Map tiles © OpenStreetMap contributors' : 'Interactive India map'}</span></div>
         <div className="map-quote"><span>“</span><p>Good representation begins<br />with knowing who serves you.</p><small>A directory for every community</small></div>
       </div>
     </div>
@@ -426,5 +490,5 @@ function Footer() {
 }
 
 export default function App() {
-  return <><Header /><div className="preview-banner"><ShieldCheck size={13} /> Profiles and public posts require administrator approval before publication.</div><Routes><Route path="/" element={<HomePage />} /><Route path="/directory" element={<DirectoryPage />} /><Route path="/find" element={<FindPage />} /><Route path="/profile/:id" element={<ProfilePage />} /><Route path="/login" element={<LoginPage />} /><Route path="/register" element={<InvitationRegistrationPage />} /><Route path="/dashboard" element={<RepresentativeDashboard />} /><Route path="/admin" element={<AdminDashboard />} /><Route path="*" element={<NotFound />} /></Routes><Footer /></>;
+  return <><Header /><div className="preview-banner"><ShieldCheck size={13} /> Profiles and public posts require administrator approval before publication.</div><Routes><Route path="/" element={<HomePage />} /><Route path="/directory" element={<DirectoryPage />} /><Route path="/find" element={<FindPage />} /><Route path="/state/:name" element={<FindPage />} /><Route path="/profile/:id" element={<ProfilePage />} /><Route path="/login" element={<LoginPage />} /><Route path="/register" element={<InvitationRegistrationPage />} /><Route path="/dashboard" element={<RepresentativeDashboard />} /><Route path="/admin" element={<AdminDashboard />} /><Route path="*" element={<NotFound />} /></Routes><Footer /></>;
 }

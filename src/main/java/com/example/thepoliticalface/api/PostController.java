@@ -10,7 +10,6 @@ import com.example.thepoliticalface.api.repository.CommentRepository;
 import com.example.thepoliticalface.api.repository.PostLikeRepository;
 import com.example.thepoliticalface.api.repository.PostRepository;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -37,22 +36,23 @@ public class PostController {
 	private final PostRepository posts;
 	private final PostLikeRepository likes;
 	private final CommentRepository comments;
-	private final ObjectProvider<R2MediaService> mediaServices;
+	private final MongoMediaService mediaService;
 
 	public PostController(DirectoryService directoryService, AuthService authService, PostRepository posts,
-			PostLikeRepository likes, CommentRepository comments, ObjectProvider<R2MediaService> mediaServices) {
+			PostLikeRepository likes, CommentRepository comments, MongoMediaService mediaService) {
 		this.directoryService = directoryService;
 		this.authService = authService;
 		this.posts = posts;
 		this.likes = likes;
 		this.comments = comments;
-		this.mediaServices = mediaServices;
+		this.mediaService = mediaService;
 	}
 
 	@GetMapping("/posts")
 	public List<Map<String, Object>> ownPosts(@AuthenticationPrincipal Jwt jwt) {
 		authService.requireAccount(jwt.getSubject());
-		RepresentativeDocument profile = directoryService.requireOwnedProfile(jwt.getSubject());
+		RepresentativeDocument profile = directoryService.findOwnedProfile(jwt.getSubject()).orElse(null);
+		if (profile == null) return List.of();
 		return posts.findByRepresentativeIdOrderByCreatedAtDesc(profile.id).stream()
 				.map(post -> Map.<String, Object>of("id", post.id, "title", post.title, "description", post.description,
 						"category", post.category, "reviewStatus", post.reviewStatus, "createdAt", post.createdAt,
@@ -68,9 +68,8 @@ public class PostController {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your public profile must be approved before posting.");
 		}
 		if (submission.mediaUrls() != null && !submission.mediaUrls().isEmpty()) {
-			R2MediaService media = mediaServices.getIfAvailable();
-			if (media == null || submission.mediaUrls().stream().anyMatch(url -> !media.ownsMedia(jwt.getSubject(), url))) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Post media must be uploaded through the configured media service.");
+			if (submission.mediaUrls().stream().anyMatch(url -> !mediaService.ownsMedia(jwt.getSubject(), url))) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Post media must be uploaded through the media service.");
 			}
 		}
 		PostDocument post = new PostDocument();

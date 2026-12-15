@@ -7,11 +7,22 @@ A Java 17 / Spring Boot API and React application for discovering Indian public 
 - **Frontend:** React, Vite, and Leaflet. Deploy the static site to Cloudflare Pages.
 - **API:** Java 17 and Spring Boot. Deploy the API separately as a container or Java service; Cloudflare Pages does not host this Spring Boot API.
 - **Database:** MongoDB. Use MongoDB Atlas or another managed MongoDB service in production.
-- **Media:** Optional Cloudflare R2 storage through its S3-compatible API.
+- **Media:** MongoDB GridFS, stored in the configured MongoDB database.
 
 ## Run locally
 
-Requirements: Docker Compose, Node.js 20+, and npm. To run the API without Compose, install Java 17 and start a local MongoDB instance.
+Requirements: Docker Compose, Node.js 20+, and npm. To run the API without Compose, install Java 17 and set `MONGODB_URI` to a reachable MongoDB connection string, such as a MongoDB Atlas URI.
+
+For example, in PowerShell, set `MONGODB_URI` in the same terminal before starting the API:
+
+```powershell
+
+$env:MONGODB_URI = 'mongodb+srv://<db-user>:<new-url-encoded-password>@<cluster-host>/politicalface?retryWrites=true&w=majority'
+mvn spring-boot:run
+mvn spring-boot:run
+```
+
+Ensure the Atlas database user can access `politicalface` and your current IP address is allowed in the Atlas network access list. Do not commit credentials to the repository.
 
 1. Copy `.env.example` to `.env`. Replace the JWT secret and bootstrap administrator credentials with local-only values.
 2. Start MongoDB and the API:
@@ -61,9 +72,9 @@ Deploy the root `Dockerfile` to a container host that supports Java 17. Configur
 
 The initial administrator is bootstrapped at API startup only if the configured email is not already present. Remove or rotate bootstrap credentials after initial provisioning. Do not expose the database publicly without network restrictions and authentication.
 
-### Optional Cloudflare R2 media
+### Media storage
 
-Set `R2_ENABLED=true` and provide `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_PUBLIC_BASE_URL` to enable uploads. The public base URL must be an HTTPS custom domain configured to serve the bucket. Uploads are limited to 25 MB and JPEG, PNG, WebP, MP4, or WebM. Keep R2 credentials in the API host's secret manager.
+Representative photo and post uploads are stored in MongoDB GridFS, so no separate media service or credentials are required. Uploads are limited to 25 MB and JPEG, PNG, WebP, MP4, or WebM. Ensure the MongoDB deployment has enough storage for uploaded files and include GridFS data in database backups.
 
 ## Geography data
 

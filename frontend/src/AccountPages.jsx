@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Check, CircleAlert, LogOut, Plus, ShieldCheck, Upload, Users } from 'lucide-react';
 import { accuracyDeclaration, regions } from './data.js';
@@ -10,13 +10,35 @@ const blankProfile = {
   previousRoles: '', education: '', intendedContests: '',
 };
 
+const BHARATLAS_API = 'https://bharatlas.com/api/v1';
+
+function isBharatlasDownloadUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'data.bharatlas.com';
+  } catch {
+    return false;
+  }
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function PageStatus({ message, error = false }) {
   if (!message) return null;
   return <div className={error ? 'form-alert form-alert-error' : 'form-alert'} role="status">{error ? <CircleAlert size={16} /> : <Check size={16} />}{message}</div>;
 }
 
 function InvitationRegistrationPage() {
-  const [token, setToken] = useState('');
+  const [token] = useState(() => {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const query = new URLSearchParams(window.location.search);
+    return fragment.get('token') || query.get('token') || '';
+  });
+  const invitationCheckStarted = useRef(false);
   const [invite, setInvite] = useState(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -26,15 +48,23 @@ function InvitationRegistrationPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const fragment = new URLSearchParams(window.location.hash.slice(1));
-    const inviteToken = fragment.get('token') || '';
-    setToken(inviteToken);
-    if (!inviteToken) return;
+    if (!token) {
+      setError('This invitation link is missing its token. Ask an administrator to send a new link.');
+      return;
+    }
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-    apiRequest('auth/invitation', { method: 'POST', body: JSON.stringify({ token: inviteToken }) })
+    if (invitationCheckStarted.current) return;
+    invitationCheckStarted.current = true;
+    apiRequest('auth/invitation', { method: 'POST', body: JSON.stringify({ token }) })
       .then(setInvite)
-      .catch((cause) => setError(cause.message));
-  }, []);
+      .catch((cause) => {
+        if ([401, 403, 410].includes(cause.status)) {
+          setError('This invitation link is invalid, expired, or has already been used. Ask an administrator to send a new invitation.');
+        } else {
+          setError(cause.message);
+        }
+      });
+  }, [token]);
 
   async function submit(event) {
     event.preventDefault();
@@ -243,6 +273,12 @@ export function AdminDashboard() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitationUrl, setInvitationUrl] = useState('');
   const [boundaryMessage, setBoundaryMessage] = useState('');
+  const [bharatlasLayers, setBharatlasLayers] = useState([]);
+  const [bharatlasLayerId, setBharatlasLayerId] = useState('');
+  const [bharatlasSearch, setBharatlasSearch] = useState('');
+  const [bharatlasLoaded, setBharatlasLoaded] = useState(false);
+  const [bharatlasLoading, setBharatlasLoading] = useState(false);
+  const [bharatlasError, setBharatlasError] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -288,6 +324,34 @@ export function AdminDashboard() {
     } catch (cause) { setError(cause.message); }
   }
 
+  async function loadBharatlasLayers() {
+    setBharatlasError('');
+    setBharatlasLoading(true);
+    try {
+      const response = await fetch(`${BHARATLAS_API}/layers?limit=500`);
+      if (!response.ok) throw new Error(`Bharatlas returned ${response.status}.`);
+      const result = await response.json();
+      if (!Array.isArray(result.data)) throw new Error('Bharatlas returned an unexpected layer catalog response.');
+      const layers = result.data
+        .filter((layer) => layer.id === 'lgd_blocks' || layer.id === 'lgd_panchayats' || /^wards_/.test(layer.id))
+        .sort((a, b) => a.id.localeCompare(b.id));
+      setBharatlasLayers(layers);
+      setBharatlasLoaded(true);
+      setBharatlasLayerId((current) => layers.some((layer) => layer.id === current) ? current : '');
+    } catch (cause) {
+      setBharatlasError(cause.message || 'Could not load the Bharatlas layer catalog.');
+    } finally {
+      setBharatlasLoading(false);
+    }
+  }
+
+  const visibleBharatlasLayers = bharatlasLayers.filter((layer) => {
+    const query = bharatlasSearch.trim().toLowerCase();
+    return !query || [layer.id, layer.level, layer.source, layer.level_meta?.label]
+      .some((value) => String(value || '').toLowerCase().includes(query));
+  });
+  const selectedBharatlasLayer = bharatlasLayers.find((layer) => layer.id === bharatlasLayerId);
+
   if (!user || !token || user.role !== 'ADMIN') return <Navigate to="/login" replace />;
   return <main className="dashboard-shell admin-shell">
     <div className="dashboard-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Review & invitations</h1><p>Approve accounts before profiles can be submitted. Review all public submissions before they go live.</p></div><button className="button button-outline" onClick={signOut}><LogOut size={15} /> Sign out</button></div>
@@ -305,6 +369,42 @@ export function AdminDashboard() {
         <button className="button button-dark account-button wide-field"><Upload size={15} /> Import boundary data</button>
       </form>
       {boundaryMessage && <PageStatus message={boundaryMessage} />}
+    </section>
+    <section className="dashboard-card invite-card">
+      <div className="dashboard-card-heading"><div><p className="eyebrow">ON-DEMAND DATA CATALOG</p><h2>Bharatlas boundary layers</h2></div><a className="bharatlas-source-link" href="https://bharatlas.com/" target="_blank" rel="noopener noreferrer">Bharatlas ↗</a></div>
+      <p className="account-intro">Browse LGD block and panchayat boundaries and city ward datasets. Loading the catalog only retrieves layer metadata; it does not download or import boundary data.</p>
+      <div className="bharatlas-catalog-controls">
+        <button className="button button-outline" type="button" onClick={loadBharatlasLayers} disabled={bharatlasLoading}>
+          {bharatlasLoading ? 'Loading catalog…' : bharatlasLoaded ? 'Refresh catalog' : 'Load layer catalog'}
+        </button>
+        {bharatlasLoaded && <label>Search layers<input value={bharatlasSearch} onChange={(event) => setBharatlasSearch(event.target.value)} placeholder="Search city or layer" /></label>}
+      </div>
+      {bharatlasError && <PageStatus message={bharatlasError} error />}
+      {bharatlasLoaded && <p className="bharatlas-result-count">{visibleBharatlasLayers.length} of {bharatlasLayers.length} relevant layers</p>}
+      {bharatlasLoaded && visibleBharatlasLayers.length > 0 && <div className="bharatlas-layer-list">
+        {visibleBharatlasLayers.map((layer) => {
+          const label = layer.level_meta?.label || `${layer.level} · ${layer.id}`;
+          return <button className={`bharatlas-layer-option${bharatlasLayerId === layer.id ? ' is-selected' : ''}`} type="button" key={layer.id} onClick={() => setBharatlasLayerId(layer.id)}>
+            <span><strong>{label}</strong><small>{layer.id} · {layer.source} · {Number(layer.rows).toLocaleString()} features</small></span>
+            <span>{layer.licence}</span>
+          </button>;
+        })}
+      </div>}
+      {bharatlasLoaded && visibleBharatlasLayers.length === 0 && <p className="queue-empty">No matching layers. Try another search.</p>}
+      {selectedBharatlasLayer && <div className="bharatlas-layer-details">
+        <h3>{selectedBharatlasLayer.level_meta?.label || selectedBharatlasLayer.id}</h3>
+        <p><strong>Layer:</strong> <code>{selectedBharatlasLayer.id}</code> · <strong>Level:</strong> {selectedBharatlasLayer.level} · <strong>Features:</strong> {Number(selectedBharatlasLayer.rows).toLocaleString()}</p>
+        <p><strong>License:</strong> {selectedBharatlasLayer.licence || 'Not specified'}</p>
+        {selectedBharatlasLayer.attribution?.primary?.name && <p><strong>Credit:</strong> {selectedBharatlasLayer.attribution.primary.name}</p>}
+        {selectedBharatlasLayer.notes && <p>{selectedBharatlasLayer.notes}</p>}
+        {selectedBharatlasLayer.licence_notice && <p className="bharatlas-license-warning">{selectedBharatlasLayer.licence_notice}</p>}
+        <div className="bharatlas-downloads">
+          {Object.entries(selectedBharatlasLayer.downloads || {}).map(([format, download]) => isBharatlasDownloadUrl(download.url) && <a key={format} href={download.url} target="_blank" rel="noopener noreferrer">
+            {format.toUpperCase()} · {formatBytes(download.bytes)} ↗
+          </a>)}
+        </div>
+        <p className="bharatlas-import-note">Downloads open from Bharatlas and are not imported automatically. The current importer accepts GeoJSON up to 25 MB and 5,000 features; PMTiles and Parquet need a separate import path.</p>
+      </div>}
     </section>
     <div className="admin-queues">
       <ReviewList title="Pending accounts" items={accounts} empty="No accounts waiting for approval." render={(item) => <div className="review-row" key={item.id}><div><strong>{item.email}</strong><small>Registered {new Date(item.createdAt).toLocaleDateString()}</small></div><div><button className="button button-dark" onClick={() => act(`admin/accounts/${item.id}/approve`)}>Approve</button><button className="button button-outline" onClick={() => act(`admin/accounts/${item.id}/reject`)}>Reject</button></div></div>} />

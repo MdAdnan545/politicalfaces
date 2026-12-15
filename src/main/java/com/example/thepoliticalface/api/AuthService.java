@@ -63,7 +63,8 @@ public class AuthService {
 				org.springframework.data.mongodb.core.FindAndModifyOptions.options().returnNew(true),
 				InvitationDocument.class);
 		if (invitation == null) {
-			throw new ResponseStatusException(HttpStatus.GONE, "This invitation is invalid, expired, or already used.");
+			throw new ResponseStatusException(HttpStatus.GONE,
+					"This invitation link is invalid, expired, or has already been used. Ask an administrator to send a new invitation.");
 		}
 		AccountDocument account = new AccountDocument();
 		account.id = UUID.randomUUID().toString();
@@ -106,7 +107,8 @@ public class AuthService {
 	public InvitationDocument getInvitation(String token) {
 		InvitationDocument invitation = mongoTemplate.findById(hashToken(token), InvitationDocument.class);
 		if (invitation == null || invitation.usedAt != null || !invitation.expiresAt.isAfter(Instant.now())) {
-			throw new ResponseStatusException(HttpStatus.GONE, "This invitation is invalid, expired, or already used.");
+			throw new ResponseStatusException(HttpStatus.GONE,
+					"This invitation link is invalid, expired, or has already been used. Ask an administrator to send a new invitation.");
 		}
 		return invitation;
 	}

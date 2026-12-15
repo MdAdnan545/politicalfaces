@@ -1,6 +1,5 @@
 package com.example.thepoliticalface.api;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,11 +17,11 @@ import java.util.Map;
 @RequestMapping("/api/representative/media")
 public class MediaController {
 
-	private final ObjectProvider<R2MediaService> mediaServices;
+	private final MongoMediaService mediaService;
 	private final AuthService authService;
 
-	public MediaController(ObjectProvider<R2MediaService> mediaServices, AuthService authService) {
-		this.mediaServices = mediaServices;
+	public MediaController(MongoMediaService mediaService, AuthService authService) {
+		this.mediaService = mediaService;
 		this.authService = authService;
 	}
 
@@ -30,12 +29,8 @@ public class MediaController {
 	public Map<String, String> upload(@RequestPart("file") MultipartFile file,
 			@AuthenticationPrincipal Jwt jwt) throws IOException {
 		authService.requireAccount(jwt.getSubject());
-		R2MediaService media = mediaServices.getIfAvailable();
-		if (media == null) {
-			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Media uploads are not configured.");
-		}
 		try {
-			return Map.of("url", media.upload(jwt.getSubject(), file));
+			return Map.of("url", mediaService.upload(jwt.getSubject(), file));
 		} catch (IllegalArgumentException exception) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
 		}

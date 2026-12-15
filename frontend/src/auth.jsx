@@ -1,7 +1,12 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 
-const API = import.meta.env.VITE_API_BASE_URL || '';
+const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 const AuthContext = createContext(null);
+
+export function resolveMediaUrl(url) {
+  if (!url || !url.startsWith('/api/') || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return url;
+  return `${API}${url}`;
+}
 
 export async function apiRequest(path, { token, ...options } = {}) {
   const headers = new Headers(options.headers || {});
@@ -9,7 +14,11 @@ export async function apiRequest(path, { token, ...options } = {}) {
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const response = await fetch(`${API}/api/${path.replace(/^\/+/, '')}`, { ...options, headers });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.detail || body.message || body.error || `Request failed (${response.status}).`);
+  if (!response.ok) {
+    const error = new Error(body.detail || body.message || body.error || `Request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 

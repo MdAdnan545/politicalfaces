@@ -6,7 +6,6 @@ import com.example.thepoliticalface.api.model.RepresentativeDocument;
 import com.example.thepoliticalface.api.repository.AccountRepository;
 import com.example.thepoliticalface.api.repository.RepresentativeRepository;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,14 +27,14 @@ public class ProfileController {
 	private final RepresentativeRepository representatives;
 	private final AccountRepository accounts;
 	private final AuthService authService;
-	private final ObjectProvider<R2MediaService> mediaServices;
+	private final MongoMediaService mediaService;
 
 	public ProfileController(RepresentativeRepository representatives, AccountRepository accounts, AuthService authService,
-			ObjectProvider<R2MediaService> mediaServices) {
+			MongoMediaService mediaService) {
 		this.representatives = representatives;
 		this.accounts = accounts;
 		this.authService = authService;
-		this.mediaServices = mediaServices;
+		this.mediaService = mediaService;
 	}
 
 	@GetMapping("/me")
@@ -121,9 +120,8 @@ public class ProfileController {
 
 	private void validateOwnedMedia(String accountId, String url) {
 		if (url == null || url.isBlank()) return;
-		R2MediaService media = mediaServices.getIfAvailable();
-		if (media == null || !media.ownsMedia(accountId, url)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Profile photo must be uploaded through the configured media service.");
+		if (!mediaService.ownsMedia(accountId, url)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Profile photo must be uploaded through the media service.");
 		}
 	}
 
