@@ -72,6 +72,128 @@ Deploy the root `Dockerfile` to a container host that supports Java 17. Configur
 
 The initial administrator is bootstrapped at API startup only if the configured email is not already present. Remove or rotate bootstrap credentials after initial provisioning. Do not expose the database publicly without network restrictions and authentication.
 
+### Oracle Cloud Always Free with Cloudflare Tunnel
+
+The API can run as a Java service on an Oracle Linux 9 ARM64 instance, with Cloudflare Tunnel proxying requests to the API over localhost. This avoids opening an API port on the VM. Confirm the selected instance is marked **Always Free** in the Oracle console before creating it; A1 capacity and free-tier eligibility vary by region and account.
+
+#### 1. Create the VM
+
+Create a VM.Standard.A1.Flex instance with up to 2 OCPUs and 12 GB memory, using Oracle Linux 9 ARM64 and a public subnet with a public IPv4 address. Add an SSH key. In the subnet security list or network security group, allow inbound SSH (TCP 22) only from your own IP; do not add inbound rules for ports 8080, 80, or 443. The tunnel connects outbound from the VM.
+
+#### 2. Install Java and prepare the API
+
+SSH to the VM as `opc`, then install Java 17 and create a dedicated service account:
+
+```bash
+sudo dnf install -y java-17-openjdk-headless
+java -version
+sudo useradd --system --home-dir /opt/thepoliticalface --shell /sbin/nologin thepoliticalface
+sudo install -d -o thepoliticalface -g thepoliticalface /opt/thepoliticalface
+```
+
+From the repository root on Windows, build and upload the JAR. The artifact name comes from this project's Maven configuration:
+
+```powershell
+.\mvnw.cmd -DskipTests package
+scp .\target\top100-0.0.1-SNAPSHOT.jar opc@<VM-public-IP>:/home/opc/
+```
+
+On the VM, install the uploaded JAR:
+
+```bash
+sudo install -o thepoliticalface -g thepoliticalface \
+  /home/opc/top100-0.0.1-SNAPSHOT.jar \
+  /opt/thepoliticalface/top100-0.0.1-SNAPSHOT.jar
+```
+
+#### 3. Set production environment variables
+
+Create a root-only environment file. Do not put real values in the repository or paste them into support chats:
+
+```bash
+sudo install -o root -g root -m 600 /dev/null /etc/thepoliticalface.env
+sudoedit /etc/thepoliticalface.env
+```
+
+Generate a JWT secret with `openssl rand -hex 32`, then set these values in the editor, replacing each placeholder. Percent-encode special characters in the MongoDB username/password within the Atlas URI.
+
+```ini
+MONGODB_URI=mongodb+srv://<db-user>:<url-encoded-password>@<cluster-host>/politicalface?retryWrites=true&w=majority
+JWT_SECRET=<random-secret-at-least-32-bytes>
+ADMIN_BOOTSTRAP_EMAIL=<your-admin-email>
+ADMIN_BOOTSTRAP_PASSWORD=<unique-password-at-least-12-characters>
+APP_CORS_ALLOWED_ORIGINS=https://<your-pages-project>.pages.dev
+FRONTEND_URL=https://<your-pages-project>.pages.dev
+```
+
+Use the VM's public egress IP as a `/32` entry in MongoDB Atlas Network Access; do not allow `0.0.0.0/0`. Make sure the Atlas database user can access the `politicalface` database. The bootstrap email/password create the first administrator only if that email does not exist. After creating and testing that account, remove both bootstrap variables from the environment file and restart the API service.
+
+#### 4. Run the API under systemd
+
+Open the unit file:
+
+```bash
+sudoedit /etc/systemd/system/thepoliticalface.service
+```
+
+Paste this content:
+
+```ini
+[Unit]
+Description=The Political Face API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thepoliticalface
+Group=thepoliticalface
+WorkingDirectory=/opt/thepoliticalface
+EnvironmentFile=/etc/thepoliticalface.env
+ExecStart=/usr/bin/java -jar /opt/thepoliticalface/top100-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then enable and start it:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now thepoliticalface
+sudo systemctl status thepoliticalface
+curl http://127.0.0.1:8080/actuator/health
+```
+
+The API binds only to localhost so it is reachable by the tunnel, not directly through the VM's public address. To inspect startup errors, run `sudo journalctl -u thepoliticalface -n 100 --no-pager`.
+
+#### 5. Connect Cloudflare Tunnel
+
+In Cloudflare Zero Trust, create a Cloudflare Tunnel and use the dashboard's Linux ARM64 install command for `cloudflared`. Install the tunnel as a service using the token command shown by Cloudflare; treat the token as a secret and do not save it in the repository. Add a Public Hostname route:
+
+```bash
+sudo cloudflared service install <TUNNEL_TOKEN>
+sudo systemctl status cloudflared
+```
+
+- Hostname: `api.<your-domain>` (the domain must be active in your Cloudflare account)
+- Service type and URL: `HTTP` and `http://localhost:8080`
+
+The hostname's HTTPS is terminated by Cloudflare and forwarded through the outbound tunnel. A `*.pages.dev` address is for the frontend and cannot be used as the backend tunnel hostname. For a stable backend address, you need a domain active in Cloudflare; Quick Tunnel `trycloudflare.com` URLs are temporary and should only be used for testing.
+
+#### 6. Deploy the frontend to Cloudflare Pages
+
+Use the existing Pages setup above (`frontend` root, `npm run build`, output directory `dist`). Set `VITE_API_BASE_URL=https://api.<your-domain>` in the Pages production build environment, then deploy/rebuild the frontend. Set `APP_CORS_ALLOWED_ORIGINS` and `FRONTEND_URL` in the API environment to the exact production frontend origin (scheme and hostname, no path or trailing slash), then restart the API:
+
+```bash
+sudo systemctl restart thepoliticalface
+```
+
+Verify the API at `https://api.<your-domain>/actuator/health`, then test sign-in and the main frontend flows on the Pages site. If the API cannot connect to Atlas, check the URI, database user's permissions, and Atlas IP allowlist. If the browser reports a CORS error, check that the API's allowed origin exactly matches the deployed frontend origin.
+
 ### Media storage
 
 Representative photo and post uploads are stored in MongoDB GridFS, so no separate media service or credentials are required. Uploads are limited to 25 MB and JPEG, PNG, WebP, MP4, or WebM. Ensure the MongoDB deployment has enough storage for uploaded files and include GridFS data in database backups.
