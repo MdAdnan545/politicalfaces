@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-		"spring.data.mongodb.uri=mongodb://localhost:27017/politicalface",
+		"spring.mongodb.uri=mongodb://localhost:27017/politicalface",
 		"spring.data.mongodb.auto-index-creation=false"
 })
 @AutoConfigureMockMvc

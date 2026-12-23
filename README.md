@@ -11,18 +11,15 @@ A Java 17 / Spring Boot API and React application for discovering Indian public 
 
 ## Run locally
 
-Requirements: Docker Compose, Node.js 20+, and npm. To run the API without Compose, install Java 17 and set `MONGODB_URI` to a reachable MongoDB connection string, such as a MongoDB Atlas URI.
+Requirements: Docker Compose, Node.js 20+, and npm. The API requires `MONGODB_URI`; it reads this from `.env` or the process environment and has no local MongoDB fallback. Copy `.env.example` to `.env` and set your MongoDB Atlas connection string before starting the API.
 
-For example, in PowerShell, set `MONGODB_URI` in the same terminal before starting the API:
+To run the API directly with Maven from the project directory:
 
 ```powershell
-
-$env:MONGODB_URI = 'mongodb+srv://<db-user>:<new-url-encoded-password>@<cluster-host>/politicalface?retryWrites=true&w=majority'
-mvn spring-boot:run
 mvn spring-boot:run
 ```
 
-Ensure the Atlas database user can access `politicalface` and your current IP address is allowed in the Atlas network access list. Do not commit credentials to the repository.
+Ensure the Atlas database user can access `politicalface` and your current IP address is allowed in the Atlas network access list. URL-encode special characters in the username and password. Do not commit credentials to the repository.
 
 1. Copy `.env.example` to `.env`. Replace the JWT secret and bootstrap administrator credentials with local-only values.
 2. Start MongoDB and the API:
