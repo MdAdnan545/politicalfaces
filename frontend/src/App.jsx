@@ -242,7 +242,7 @@ function HomePage() {
       <div className="hero-inner">
         <div className="hero-copy">
           <div className="hero-kicker"><span className="kicker-line" /> A clearer view of public service</div>
-          <h1>Meet the people<br />behind <span>public service.</span></h1>
+          <h1>Meet the peoples<br />behind <span>public service.</span></h1>
           <p>Discover your representatives, follow the work happening in your community, and find the public servants who serve you.</p>
           <form className="hero-search" onSubmit={goToSearch}>
             <Search size={19} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a name, place or public office" aria-label="Search a name, place or public office" />
