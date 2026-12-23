@@ -75,9 +75,9 @@ function Header() {
   const { token, user, signOut } = useAuth();
   return <header className="site-header">
     <div className="header-inner">
-      <Link to="/" className="brand" aria-label="The Political Face home">
+      <Link to="/" className="brand" aria-label="The Political Face Home">
         <span className="brand-mark"><Landmark size={21} strokeWidth={2.2} /></span>
-        <span className="brand-copy">The Political Face<span>PUBLIC SERVICE, MADE VISIBLE</span></span>
+        <span className="brand-copy">The Political Faces<span>PUBLIC SERVICE, MADE VISIBLE</span></span>
       </Link>
       <button className="mobile-menu" aria-label="Toggle navigation" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
       <nav className={menuOpen ? 'main-nav is-open' : 'main-nav'} aria-label="Main navigation">
