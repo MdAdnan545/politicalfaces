@@ -41,6 +41,7 @@ import BoundaryMap from "./BoundaryMap.jsx";
 import { IndiaMap } from "indiamap";
 import { Footer } from "./pages/Footer.jsx";
 import { SubscriptionCheckout } from "./pages/SubscriptionCheckout.jsx";
+import OnboardingFlow from "./SignInPages/OnboardingFlow.jsx";
 
 const API = import.meta.env.VITE_API_BASE_URL || "";
 const avatarColors = ["sage", "sand", "lilac", "blue", "yellow", "rose"];
@@ -1519,6 +1520,7 @@ function NotFound() {
 export default function App() {
   return (
     <>
+    <OnboardingFlow/>
       <Header />
       <div className="preview-banner">
         <ShieldCheck size={13} /> Profiles and public posts require
