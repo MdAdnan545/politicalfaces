@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -79,9 +80,14 @@ public class SecurityConfiguration {
 				.sessionManagement(session -> session.sessionCreationPolicy(
 						org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
+						// Allow GET and POST on /plans for testing / Postman seeding
+						.requestMatchers(HttpMethod.GET, "/api/subscriptions/plans").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/subscriptions/plans").permitAll()
 						.requestMatchers("/api/auth/**", "/api/public/**", "/actuator/health").permitAll()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/representative/**").hasRole("REPRESENTATIVE")
+						// Keep order creation and verification protected by JWT
+						.requestMatchers("/api/subscriptions/**").authenticated()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
 				.build();

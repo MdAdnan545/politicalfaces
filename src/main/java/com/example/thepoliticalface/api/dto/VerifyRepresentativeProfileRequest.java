@@ -1,4 +1,10 @@
 package com.example.thepoliticalface.api.dto;
 
-public class VerifyRepresentativeProfileRequest {
-}
+    public record VerifyRepresentativeProfileRequest(
+            String planId,
+            String razorpayOrderId,
+            String razorpayPaymentId,
+            String razorpaySignature,
+            ProfileSubmission profile
+    ) {}
+

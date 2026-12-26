@@ -67,6 +67,17 @@ export const AdminDashboard = () => {
     );
   }
 
+  function ReviewField({ label, value }) {
+  const content = Array.isArray(value)
+    ? value.filter(Boolean).join(", ")
+    : value;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{content || "Not provided"}</dd>
+    </div>
+  );
+}
 
   function ReviewList({ title, items, render, empty }) {
   return (
@@ -161,6 +172,9 @@ export const AdminDashboard = () => {
       setError(cause.message);
     }
   }
+
+
+  
 
   async function loadBharatlasLayers() {
     setBharatlasError("");

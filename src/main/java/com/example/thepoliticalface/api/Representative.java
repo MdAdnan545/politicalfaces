@@ -21,4 +21,7 @@ public record Representative(
 		List<String> education,
 		List<String> intendedContests,
 		Instant updatedAt) {
+
+
+
 }
