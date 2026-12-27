@@ -5,14 +5,8 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 
 import {
   ArrowRight,
-  BadgeCheck,
   Check,
-  CircleAlert,
-  LogOut,
-  Plus,
-  ShieldCheck,
-  Upload,
-  Users,
+  CircleAlert
 } from "lucide-react";
 
 export const LoginPage = () => {
