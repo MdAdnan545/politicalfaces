@@ -4,6 +4,8 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 
 import java.util.List;
 
@@ -23,5 +25,9 @@ public record ProfileSubmission(
 		@Size(max = 20) List<@Size(max = 160) String> previousRoles,
 		@Size(max = 20) List<@Size(max = 160) String> education,
 		@Size(max = 20) List<@Size(max = 160) String> intendedContests,
+		@Min(0) @Max(100000000) int citizenPoints,
+		@Min(0) @Max(100000000) int complaintsRaised,
+		@Min(0) @Max(100000000) int complaintsAddressed,
+		@Size(max = 20) List<@Size(max = 80) String> badges,
 		@NotNull @AssertTrue Boolean accuracyConfirmed) {
 }

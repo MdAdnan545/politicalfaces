@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -79,9 +80,16 @@ public class SecurityConfiguration {
 				.sessionManagement(session -> session.sessionCreationPolicy(
 						org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/api/auth/**", "/api/public/**", "/actuator/health").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/subscriptions/plans").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/subscriptions/plans").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
+						.requestMatchers("/api/public/**", "/actuator/health").permitAll()
+						.requestMatchers("/api/auth/me").authenticated()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/representative/**").hasRole("REPRESENTATIVE")
+						.requestMatchers("/api/subscriptions/create-order", "/api/subscriptions/verify-payment")
+						.hasAnyRole("USER", "REPRESENTATIVE")
+						.requestMatchers("/api/subscriptions/**").authenticated()
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
 				.build();

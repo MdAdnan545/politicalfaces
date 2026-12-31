@@ -11,6 +11,10 @@ public class AccountDocument {
 	@Id public String id;
 	@Indexed(unique = true) public String email;
 	public String passwordHash;
+	public String firstName;
+	public String lastName;
+	public String country;
+	public String city;
 	public String role;
 	public String status;
 	public Instant createdAt;

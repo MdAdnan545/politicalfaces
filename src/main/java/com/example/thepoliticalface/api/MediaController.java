@@ -28,7 +28,7 @@ public class MediaController {
 	@PostMapping
 	public Map<String, String> upload(@RequestPart("file") MultipartFile file,
 			@AuthenticationPrincipal Jwt jwt) throws IOException {
-		authService.requireAccount(jwt.getSubject());
+		authService.requireRepresentative(jwt.getSubject());
 		try {
 			return Map.of("url", mediaService.upload(jwt.getSubject(), file));
 		} catch (IllegalArgumentException exception) {

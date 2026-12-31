@@ -56,11 +56,12 @@ public class PublicDirectoryController {
 		if (!directoryService.postExists(id)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found.");
 		}
-		return comments.findByPostIdAndReviewStatusOrderByCreatedAtAsc(id, "APPROVED").stream()
+		return comments.findByPostIdOrderByCreatedAtAsc(id).stream()
 				.map(comment -> {
 					RepresentativeDocument author = representatives.findByAccountId(comment.authorAccountId).orElse(null);
 					return Map.<String, Object>of("id", comment.id, "body", comment.body,
-							"author", author == null ? "Public representative" : author.name,
+							"author", author == null || author.removedAt != null
+									? "Public representative" : author.name,
 							"createdAt", comment.createdAt);
 				}).toList();
 	}

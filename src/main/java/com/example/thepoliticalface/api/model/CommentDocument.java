@@ -12,7 +12,6 @@ public class CommentDocument {
 	@Indexed public String postId;
 	public String authorAccountId;
 	public String body;
-	public String reviewStatus;
 	public Instant createdAt;
 
 	public CommentDocument() {}

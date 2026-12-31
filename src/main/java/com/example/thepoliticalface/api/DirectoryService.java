@@ -33,10 +33,10 @@ public class DirectoryService {
 	}
 
 	public List<Representative> findRepresentatives(String state, String query) {
-		Stream<RepresentativeDocument> result = representatives.findByReviewStatusOrderByUpdatedAtDesc("APPROVED").stream();
-		if (state != null && !state.isBlank()) {
-			result = result.filter(person -> person.state.equalsIgnoreCase(state.trim()));
-		}
+		List<RepresentativeDocument> people = state == null || state.isBlank()
+				? representatives.findAllByRemovedAtIsNullOrderByUpdatedAtDesc()
+				: representatives.findByStateIgnoreCaseAndRemovedAtIsNullOrderByUpdatedAtDesc(state.trim());
+		Stream<RepresentativeDocument> result = people.stream();
 		if (query != null && !query.isBlank()) {
 			String term = query.trim().toLowerCase(Locale.ROOT);
 			result = result.filter(person -> String.join(" ", nonNull(person.name), nonNull(person.office),
@@ -48,43 +48,54 @@ public class DirectoryService {
 	}
 
 	public List<PublicPost> findPosts(String state) {
-		List<RepresentativeDocument> people = representatives.findByReviewStatusOrderByUpdatedAtDesc("APPROVED");
-		if (state != null && !state.isBlank()) {
-			people = people.stream().filter(person -> person.state.equalsIgnoreCase(state.trim())).toList();
-		}
+		List<RepresentativeDocument> people = state == null || state.isBlank()
+				? representatives.findAllByRemovedAtIsNullOrderByUpdatedAtDesc()
+				: representatives.findByStateIgnoreCaseAndRemovedAtIsNullOrderByUpdatedAtDesc(state.trim());
 		List<String> profileIds = people.stream().map(person -> person.id).toList();
-		return posts.findByReviewStatusAndRepresentativeIdInOrderByCreatedAtDesc("APPROVED", profileIds)
+		if (profileIds.isEmpty()) return List.of();
+		return posts.findByRepresentativeIdInOrderByCreatedAtDesc(profileIds)
 				.stream().map(this::toPublicPost).toList();
 	}
 
 	public Representative findRepresentative(String id) {
-		return representatives.findByIdAndReviewStatus(id, "APPROVED")
+		return representatives.findById(id).filter(person -> person.removedAt == null)
 				.map(DirectoryService::toRepresentative)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Representative profile not found."));
 	}
 
 	public List<PublicPost> postsForRepresentative(String representativeId) {
 		findRepresentative(representativeId);
-		return posts.findByReviewStatusAndRepresentativeIdOrderByCreatedAtDesc("APPROVED", representativeId)
+		return posts.findByRepresentativeIdOrderByCreatedAtDesc(representativeId)
 				.stream().map(this::toPublicPost).toList();
 	}
 
 	public boolean postExists(String id) {
-		return posts.findById(id).filter(post -> "APPROVED".equals(post.reviewStatus)).isPresent();
+		return posts.findById(id)
+				.flatMap(post -> representatives.findById(post.representativeId))
+				.filter(profile -> profile.removedAt == null)
+				.isPresent();
 	}
 
 	public PublicPost toPublicPost(PostDocument post) {
-		RepresentativeDocument profile = representatives.findByIdAndReviewStatus(post.representativeId, "APPROVED")
+		RepresentativeDocument profile = representatives.findById(post.representativeId)
+				.filter(person -> person.removedAt == null)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Representative profile not found."));
 		String location = Stream.of(profile.ward, profile.constituency, profile.district)
 				.filter(value -> value != null && !value.isBlank()).distinct().collect(Collectors.joining(", "));
 		return new PublicPost(post.id, post.representativeId, profile.name, post.title, post.description, post.category,
 				profile.state, location, post.createdAt.toString(), post.mediaUrls,
-				likes.countByPostId(post.id), comments.countByPostIdAndReviewStatus(post.id, "APPROVED"));
+				likes.countByPostId(post.id), comments.countByPostId(post.id));
 	}
 
 	public RepresentativeDocument requireOwnedProfile(String accountId) {
 		return findOwnedProfile(accountId)
+				.map(profile -> {
+					if (profile.removedAt != null) {
+						throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+								"Your profile was removed by an administrator: " + profile.removalReason);
+					}
+					return profile;
+				})
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Submit your profile before creating public posts."));
 	}
 
@@ -95,7 +106,9 @@ public class DirectoryService {
 	public static Representative toRepresentative(RepresentativeDocument person) {
 		return new Representative(person.id, person.name, person.office, person.party, person.state, person.district,
 				person.constituency, person.municipality, person.ward, person.photoUrl, person.status, person.bio,
-				person.publicContact, person.previousRoles, person.education, person.intendedContests, person.updatedAt);
+				person.publicContact, person.previousRoles, person.education, person.intendedContests,
+				person.citizenPoints, person.complaintsRaised, person.complaintsAddressed, person.badges,
+				person.updatedAt);
 	}
 
 	private String nonNull(String value) {

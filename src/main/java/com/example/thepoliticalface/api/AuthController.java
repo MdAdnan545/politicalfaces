@@ -2,19 +2,13 @@ package com.example.thepoliticalface.api;
 
 import com.example.thepoliticalface.api.dto.LoginRequest;
 import com.example.thepoliticalface.api.dto.LoginResponse;
-import com.example.thepoliticalface.api.dto.InvitationTokenRequest;
-import com.example.thepoliticalface.api.dto.RegisterRequest;
+import com.example.thepoliticalface.api.dto.SignupRequest;
 import com.example.thepoliticalface.api.model.AccountDocument;
-import com.example.thepoliticalface.api.model.InvitationDocument;
 import com.example.thepoliticalface.api.repository.AccountRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
@@ -31,17 +25,9 @@ public class AuthController {
 		this.accounts = accounts;
 	}
 
-	@PostMapping("/register")
-	public Map<String, String> register(@Valid @RequestBody RegisterRequest request) {
-		AccountDocument account = authService.register(request);
-		return Map.of("status", account.status,
-				"message", "Registration received. An administrator must approve your account before dashboard access.");
-	}
-
-	@PostMapping("/invitation")
-	public Map<String, Object> invitation(@Valid @RequestBody InvitationTokenRequest request) {
-		InvitationDocument invitation = authService.getInvitation(request.token());
-		return Map.of("email", invitation.email, "expiresAt", invitation.expiresAt);
+	@PostMapping("/signup")
+	public LoginResponse signup(@Valid @RequestBody SignupRequest request) {
+		return authService.signup(request);
 	}
 
 	@PostMapping("/login")

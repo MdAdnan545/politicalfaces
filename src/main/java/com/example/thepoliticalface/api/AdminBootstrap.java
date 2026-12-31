@@ -41,7 +41,7 @@ public class AdminBootstrap implements ApplicationRunner {
 		admin.email = normalizedEmail;
 		admin.passwordHash = passwordEncoder.encode(password);
 		admin.role = "ADMIN";
-		admin.status = "APPROVED";
+		admin.status = "ACTIVE";
 		admin.createdAt = Instant.now();
 		accounts.save(admin);
 	}

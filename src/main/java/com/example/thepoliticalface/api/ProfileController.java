@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -39,59 +40,58 @@ public class ProfileController {
 
 	@GetMapping("/me")
 	public Map<String, Object> dashboard(@AuthenticationPrincipal Jwt jwt) {
-		AccountDocument account = authService.requireAccount(jwt.getSubject());
+		AccountDocument account = authService.requireRepresentative(jwt.getSubject());
 		RepresentativeDocument profile = representatives.findByAccountId(account.id).orElse(null);
-		return Map.of("email", account.email, "accountStatus", account.status,
-				"profile", profile == null ? Map.of("reviewStatus", "NOT_SUBMITTED",
-						"reviewNote", "", "pendingReview", false)
-						: Map.of("id", profile.id, "reviewStatus", profile.reviewStatus,
-								"reviewNote", profile.reviewNote == null ? "" : profile.reviewNote,
-								"pendingReview", profile.pendingRevision != null || "PENDING".equals(profile.reviewStatus),
-								"published", "APPROVED".equals(profile.reviewStatus)));
+		Map<String, Object> profileStatus = new HashMap<>();
+		profileStatus.put("published", profile != null && profile.removedAt == null);
+		profileStatus.put("removed", profile != null && profile.removedAt != null);
+		if (profile != null && profile.removedAt != null) {
+			profileStatus.put("removalReason", profile.removalReason);
+		}
+		return Map.of("email", account.email, "accountStatus", account.status, "profile", profileStatus);
 	}
 
 	@GetMapping("/profile")
 	public Map<String, Object> currentProfile(@AuthenticationPrincipal Jwt jwt) {
-		authService.requireAccount(jwt.getSubject());
+		authService.requireRepresentative(jwt.getSubject());
 		RepresentativeDocument profile = representatives.findByAccountId(jwt.getSubject()).orElse(null);
 		if (profile == null) return Map.of();
-		ProfileSubmission current = profile.pendingRevision;
-		if (current == null) {
-			current = new ProfileSubmission(profile.name, profile.photoUrl, profile.state, profile.district,
-					profile.constituency, profile.municipality, profile.ward, profile.office, profile.party,
-					profile.status, profile.bio, profile.publicContact, profile.previousRoles, profile.education,
-					profile.intendedContests, true);
+		ProfileSubmission current = new ProfileSubmission(profile.name, profile.photoUrl, profile.state, profile.district,
+				profile.constituency, profile.municipality, profile.ward, profile.office, profile.party,
+				profile.status, profile.bio, profile.publicContact, profile.previousRoles, profile.education,
+				profile.intendedContests, profile.citizenPoints, profile.complaintsRaised,
+				profile.complaintsAddressed, profile.badges, true);
+		Map<String, Object> result = new HashMap<>();
+		result.put("profile", current);
+		result.put("removed", profile.removedAt != null);
+		if (profile.removedAt != null) {
+			result.put("removalReason", profile.removalReason);
 		}
-		return Map.of("profile", current, "reviewStatus", profile.reviewStatus,
-				"reviewNote", profile.reviewNote == null ? "" : profile.reviewNote);
+		return result;
 	}
 
 	@PutMapping("/profile")
 	public Map<String, String> submitProfile(@Valid @RequestBody ProfileSubmission submission,
 			@AuthenticationPrincipal Jwt jwt) {
-		AccountDocument account = authService.requireAccount(jwt.getSubject());
+		AccountDocument account = authService.requireRepresentative(jwt.getSubject());
 		validateSubmission(submission);
+		RepresentativeDocument profile = representatives.findByAccountId(account.id).orElse(null);
+		if (profile != null && profile.removedAt != null) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+					"Your profile was removed by an administrator: " + profile.removalReason);
+		}
 		validateOwnedMedia(account.id, submission.photoUrl());
-		RepresentativeDocument profile = representatives.findByAccountId(account.id).orElseGet(() -> {
+		if (profile == null) {
 			RepresentativeDocument created = new RepresentativeDocument();
 			created.id = UUID.randomUUID().toString();
 			created.accountId = account.id;
-			created.reviewStatus = "PENDING";
-			return created;
-		});
-		if (profile.pendingRevision != null) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "A profile update is already waiting for review.");
+			profile = created;
 		}
-		if (!"APPROVED".equals(profile.reviewStatus)) {
-			apply(submission, profile);
-		} else {
-			profile.pendingRevision = submission;
-		}
-		profile.reviewStatus = "APPROVED".equals(profile.reviewStatus) ? "APPROVED" : "PENDING";
-		profile.reviewNote = null;
+		apply(submission, profile);
 		profile.updatedAt = Instant.now();
+		if (profile.publishedAt == null) profile.publishedAt = profile.updatedAt;
 		representatives.save(profile);
-		return Map.of("status", "PENDING", "message", "Profile submitted for administrator review.");
+		return Map.of("message", "Your profile is now published.");
 	}
 
 	static void apply(ProfileSubmission submission, RepresentativeDocument profile) {
@@ -110,11 +110,19 @@ public class ProfileController {
 		profile.previousRoles = submission.previousRoles() == null ? java.util.List.of() : submission.previousRoles();
 		profile.education = submission.education() == null ? java.util.List.of() : submission.education();
 		profile.intendedContests = submission.intendedContests() == null ? java.util.List.of() : submission.intendedContests();
+		profile.citizenPoints = submission.citizenPoints();
+		profile.complaintsRaised = submission.complaintsRaised();
+		profile.complaintsAddressed = submission.complaintsAddressed();
+		profile.badges = submission.badges() == null ? java.util.List.of() : submission.badges();
 	}
 
 	private void validateSubmission(ProfileSubmission submission) {
 		if (!java.util.Set.of("Serving", "Former").contains(submission.status())) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be Serving or Former.");
+		}
+		if (submission.complaintsAddressed() > submission.complaintsRaised()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Community concerns addressed cannot exceed concerns raised.");
 		}
 	}
 

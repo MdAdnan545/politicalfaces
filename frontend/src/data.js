@@ -34,4 +34,17 @@ export const stateDistricts = {
 
 export const accuracyDeclaration = 'I hereby declare that the information and details provided by me are true and accurate to the best of my knowledge and belief. I understand that I am responsible for the authenticity of the information, photographs, videos, documents, and other content submitted through my account. I accept responsibility for any false, misleading, or inaccurate information provided by me.';
 
+export const workCategories = [
+  'Roads and infrastructure',
+  'Education',
+  'Healthcare',
+  'Employment',
+  'Water supply',
+  'Electricity',
+  'Women empowerment',
+  'Youth development',
+  'Environmental projects',
+  'Public welfare schemes',
+];
+
 export const unavailableMessage = 'This public representative has not yet created an account or submitted their details on our platform. Their profile will become available once the registration and verification process is completed.';

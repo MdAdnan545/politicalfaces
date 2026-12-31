@@ -1,6 +1,5 @@
 package com.example.thepoliticalface.api.model;
 
-import com.example.thepoliticalface.api.dto.ProfileSubmission;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -28,11 +27,15 @@ public class RepresentativeDocument {
 	public List<String> previousRoles = new ArrayList<>();
 	public List<String> education = new ArrayList<>();
 	public List<String> intendedContests = new ArrayList<>();
-	public String reviewStatus;
-	public String reviewNote;
-	public ProfileSubmission pendingRevision;
+	public int citizenPoints;
+	public int complaintsRaised;
+	public int complaintsAddressed;
+	public List<String> badges = new ArrayList<>();
 	public Instant updatedAt;
 	public Instant publishedAt;
+	public Instant removedAt;
+	public String removalReason;
+	public String removedByAccountId;
 
 	public RepresentativeDocument() {}
 }

@@ -6,9 +6,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import java.util.List;
 
 public interface PostRepository extends MongoRepository<PostDocument, String> {
-	List<PostDocument> findByReviewStatusOrderByCreatedAtDesc(String reviewStatus);
-	List<PostDocument> findByReviewStatusAndRepresentativeIdOrderByCreatedAtDesc(String reviewStatus, String representativeId);
-	List<PostDocument> findByReviewStatusAndRepresentativeIdInOrderByCreatedAtDesc(String reviewStatus, List<String> representativeIds);
-	List<PostDocument> findByReviewStatusOrderByCreatedAtAsc(String reviewStatus);
+	List<PostDocument> findAllByOrderByCreatedAtDesc();
 	List<PostDocument> findByRepresentativeIdOrderByCreatedAtDesc(String representativeId);
+	List<PostDocument> findByRepresentativeIdInOrderByCreatedAtDesc(List<String> representativeIds);
 }

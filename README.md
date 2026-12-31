@@ -1,6 +1,6 @@
 # The Political Face
 
-A Java 17 / Spring Boot API and React application for discovering Indian public representatives. The current implementation includes invitation-only onboarding, administrator approval and moderation, representative profiles and posts, and map navigation backed by imported GeoJSON. It is not a complete or independently verified register of Indian public officials.
+A Java 17 / Spring Boot API and React application for discovering Indian public representatives. Free accounts can browse public profiles; a verified subscription unlocks representative profile creation and updates. Profiles, posts, and comments publish immediately, and map navigation is backed by imported GeoJSON. It is not a complete or independently verified register of Indian public officials.
 
 ## Architecture
 
@@ -64,8 +64,9 @@ Deploy the root `Dockerfile` to a container host that supports Java 17. Configur
 | `ADMIN_BOOTSTRAP_EMAIL` | Yes for first admin setup | Email for the initial administrator account |
 | `ADMIN_BOOTSTRAP_PASSWORD` | Yes for first admin setup | Initial administrator password, at least 12 characters |
 | `APP_CORS_ALLOWED_ORIGINS` | Yes | Comma-separated, exact frontend origins, such as `https://your-site.pages.dev` |
-| `FRONTEND_URL` | Yes | Frontend origin used to construct invitation links |
 | `JWT_LIFETIME_MINUTES` | No | Access-token lifetime; defaults to 15 minutes |
+| `RAZORPAY_KEY_ID` | Required for payments | Razorpay checkout key ID |
+| `RAZORPAY_KEY_SECRET` | Required for payments | Private Razorpay key secret; keep it out of source control |
 
 The initial administrator is bootstrapped at API startup only if the configured email is not already present. Remove or rotate bootstrap credentials after initial provisioning. Do not expose the database publicly without network restrictions and authentication.
 
@@ -84,8 +85,8 @@ SSH to the VM as `opc`, then install Java 17 and create a dedicated service acco
 ```bash
 sudo dnf install -y java-17-openjdk-headless
 java -version
-sudo useradd --system --home-dir /opt/thepoliticalface --shell /sbin/nologin thepoliticalface
-sudo install -d -o thepoliticalface -g thepoliticalface /opt/thepoliticalface
+sudo useradd --system --home-dir /opt/The Politicalface --shell /sbin/nologin The Politicalface
+sudo install -d -o The Politicalface -g The Politicalface /opt/The Politicalface
 ```
 
 From the repository root on Windows, build and upload the JAR. The artifact name comes from this project's Maven configuration:
@@ -98,9 +99,9 @@ scp .\target\top100-0.0.1-SNAPSHOT.jar opc@<VM-public-IP>:/home/opc/
 On the VM, install the uploaded JAR:
 
 ```bash
-sudo install -o thepoliticalface -g thepoliticalface \
+sudo install -o The Politicalface -g The Politicalface \
   /home/opc/top100-0.0.1-SNAPSHOT.jar \
-  /opt/thepoliticalface/top100-0.0.1-SNAPSHOT.jar
+  /opt/The Politicalface/top100-0.0.1-SNAPSHOT.jar
 ```
 
 #### 3. Set production environment variables
@@ -108,8 +109,8 @@ sudo install -o thepoliticalface -g thepoliticalface \
 Create a root-only environment file. Do not put real values in the repository or paste them into support chats:
 
 ```bash
-sudo install -o root -g root -m 600 /dev/null /etc/thepoliticalface.env
-sudoedit /etc/thepoliticalface.env
+sudo install -o root -g root -m 600 /dev/null /etc/The Politicalface.env
+sudoedit /etc/The Politicalface.env
 ```
 
 Generate a JWT secret with `openssl rand -hex 32`, then set these values in the editor, replacing each placeholder. Percent-encode special characters in the MongoDB username/password within the Atlas URI.
@@ -120,7 +121,8 @@ JWT_SECRET=<random-secret-at-least-32-bytes>
 ADMIN_BOOTSTRAP_EMAIL=<your-admin-email>
 ADMIN_BOOTSTRAP_PASSWORD=<unique-password-at-least-12-characters>
 APP_CORS_ALLOWED_ORIGINS=https://<your-pages-project>.pages.dev
-FRONTEND_URL=https://<your-pages-project>.pages.dev
+RAZORPAY_KEY_ID=<your-razorpay-key-id>
+RAZORPAY_KEY_SECRET=<your-razorpay-key-secret>
 ```
 
 Use the VM's public egress IP as a `/32` entry in MongoDB Atlas Network Access; do not allow `0.0.0.0/0`. Make sure the Atlas database user can access the `politicalface` database. The bootstrap email/password create the first administrator only if that email does not exist. After creating and testing that account, remove both bootstrap variables from the environment file and restart the API service.
@@ -130,7 +132,7 @@ Use the VM's public egress IP as a `/32` entry in MongoDB Atlas Network Access; 
 Open the unit file:
 
 ```bash
-sudoedit /etc/systemd/system/thepoliticalface.service
+sudoedit /etc/systemd/system/The Politicalface.service
 ```
 
 Paste this content:
@@ -143,11 +145,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=thepoliticalface
-Group=thepoliticalface
-WorkingDirectory=/opt/thepoliticalface
-EnvironmentFile=/etc/thepoliticalface.env
-ExecStart=/usr/bin/java -jar /opt/thepoliticalface/top100-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1
+User=The Politicalface
+Group=The Politicalface
+WorkingDirectory=/opt/The Politicalface
+EnvironmentFile=/etc/The Politicalface.env
+ExecStart=/usr/bin/java -jar /opt/The Politicalface/top100-0.0.1-SNAPSHOT.jar --server.address=127.0.0.1
 Restart=on-failure
 RestartSec=5
 SuccessExitStatus=143
@@ -160,12 +162,12 @@ Then enable and start it:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now thepoliticalface
-sudo systemctl status thepoliticalface
+sudo systemctl enable --now The Politicalface
+sudo systemctl status The Politicalface
 curl http://127.0.0.1:8080/actuator/health
 ```
 
-The API binds only to localhost so it is reachable by the tunnel, not directly through the VM's public address. To inspect startup errors, run `sudo journalctl -u thepoliticalface -n 100 --no-pager`.
+The API binds only to localhost so it is reachable by the tunnel, not directly through the VM's public address. To inspect startup errors, run `sudo journalctl -u The Politicalface -n 100 --no-pager`.
 
 #### 5. Connect Cloudflare Tunnel
 
@@ -183,10 +185,10 @@ The hostname's HTTPS is terminated by Cloudflare and forwarded through the outbo
 
 #### 6. Deploy the frontend to Cloudflare Pages
 
-Use the existing Pages setup above (`frontend` root, `npm run build`, output directory `dist`). Set `VITE_API_BASE_URL=https://api.<your-domain>` in the Pages production build environment, then deploy/rebuild the frontend. Set `APP_CORS_ALLOWED_ORIGINS` and `FRONTEND_URL` in the API environment to the exact production frontend origin (scheme and hostname, no path or trailing slash), then restart the API:
+Use the existing Pages setup above (`frontend` root, `npm run build`, output directory `dist`). Set `VITE_API_BASE_URL=https://api.<your-domain>` in the Pages production build environment, then deploy/rebuild the frontend. Set `APP_CORS_ALLOWED_ORIGINS` in the API environment to the exact production frontend origin (scheme and hostname, no path or trailing slash), then restart the API:
 
 ```bash
-sudo systemctl restart thepoliticalface
+sudo systemctl restart The Politicalface
 ```
 
 Verify the API at `https://api.<your-domain>/actuator/health`, then test sign-in and the main frontend flows on the Pages site. If the API cannot connect to Atlas, check the URI, database user's permissions, and Atlas IP allowlist. If the browser reports a CORS error, check that the API's allowed origin exactly matches the deployed frontend origin.
@@ -209,12 +211,13 @@ The importer also requires the HTTPS source URL and license. Supply a dataset wh
 
 ## Implemented workflows and limits
 
-- Administrators issue expiring, single-use invitation links; registration consumes the token and creates a pending account.
-- Accounts, submitted profiles, posts, and comments have administrator review workflows.
-- Profile submissions and post publication require the accuracy declaration.
-- Public directory and feeds expose approved records. The map and directory can only show data that has been imported or submitted and approved.
-- Authenticated representative accounts can publish and interact with posts. Anonymous citizen accounts and public citizen comments/reactions are not implemented.
-- Invitation links are returned to the administrator in the UI; automated email delivery is not configured.
-- The frontend stores access tokens in `sessionStorage`. Add a hardened production authentication/session strategy, rate limiting, operational monitoring, backup/restore procedures, privacy controls, and a tested moderation/reporting policy before public launch.
+- Multi-step public registration creates an active read-only account and saves the user's name and location. A verified Razorpay subscription unlocks political profile creation.
+- Paid representatives can publish and update profiles, including self-reported service points, complaints raised/addressed, and achievements or badges.
+- Representative posts and comments publish immediately and require the accuracy declaration.
+- Public work posts use these categories: Roads and infrastructure, Education, Healthcare, Employment, Water supply, Electricity, Women empowerment, Youth development, Environmental projects, and Public welfare schemes.
+- The bootstrap administrator can view accounts in role-based sections and remove a representative profile with a required reason. Removal hides the profile from public views, preserves the reason for the account owner and admin audit, and does not delete the account.
+- Public directory and feeds expose published records. The map and directory can only show data that has been imported or submitted.
+- Anonymous public browsing is available; public citizen comments/reactions are not implemented.
+- The frontend stores access tokens in `sessionStorage`. Add a hardened production authentication/session strategy, rate limiting, operational monitoring, backup/restore procedures, privacy controls, and a tested content-reporting policy before public launch.
 
 Do not treat user-submitted profiles, posts, or imported boundary files as verified solely because they appear on the platform. Production use requires operational review, appropriate data governance, and confirmed licensing for all geographic and media data.

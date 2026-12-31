@@ -9,13 +9,17 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "build": "^0.1.4",
+    "@react-map/india": "^1.0.21",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vishalvoid/react-india-map": "^1.2.0",
+    "indiamap": "^1.0.2",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-leaflet": "^4.2.1",
-    "react-router-dom": "7.18.7"
+    "react-router-dom": "7.18.7",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

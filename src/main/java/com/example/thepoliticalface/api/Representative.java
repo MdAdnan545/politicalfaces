@@ -20,5 +20,12 @@ public record Representative(
 		List<String> previousRoles,
 		List<String> education,
 		List<String> intendedContests,
+		int citizenPoints,
+		int complaintsRaised,
+		int complaintsAddressed,
+		List<String> badges,
 		Instant updatedAt) {
+
+
+
 }
