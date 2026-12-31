@@ -162,54 +162,7 @@ function RequiredDeclaration({ checked, onChange, label }) {
   }
 
 
-  // async function saveProfile(event) {
-  //   event.preventDefault();
-  //   setBusy(true);
-  //   setError("");
-  //   setMessage("");
-  //   try {
-  //     const form = event.currentTarget;
-  //     const photo = form.elements.photo.files[0];
-  //     const photoUrl = photo ? await upload(photo) : profile.photoUrl;
-  //     const toList = (value) =>
-  //       value
-  //         .split("\n")
-  //         .map((item) => item.trim())
-  //         .filter(Boolean);
 
-  //     const submission = {
-  //       ...profile,
-  //       photoUrl,
-  //       previousRoles: toList(profile.previousRoles),
-  //       education: toList(profile.education),
-  //       intendedContests: toList(profile.intendedContests),
-  //       accuracyConfirmed: attested,
-  //     };
-  //     navigate("/subscription-checkout", {
-  //     state: {
-  //       profileSubmission: submission,
-  //       returnTo: "/representative/dashboard", // match your route
-  //     },
-  //   });
-
-  //     const result = await apiRequest("representative/profile", {
-  //       method: "PUT",
-  //       token,
-  //       body: JSON.stringify(submission),
-  //     });
-  //     setMessage(result.message);
-  //     setProfileState((current) => ({
-  //       ...current,
-  //       pendingReview: true,
-  //       reviewStatus: "PENDING",
-  //     }));
-  //     setAttested(false);
-  //   } catch (cause) {
-  //     setError(cause.message);
-  //   } finally {
-  //     setBusy(false);
-  //   }
-  // }
 
   async function submitPost(event) {
     event.preventDefault();

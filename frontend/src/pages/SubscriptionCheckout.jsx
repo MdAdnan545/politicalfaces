@@ -29,7 +29,7 @@ export const SubscriptionCheckout = () => {
 
 
   
-const API_BASE = "http://localhost:8080/api/subscriptions"; // adjust if using full origin + auth header via your apiRequest helper
+// const API_BASE = "http://localhost:8080/api/subscriptions"; // adjust if using full origin + auth header via your apiRequest helper
 
 
   const { state } = useLocation();

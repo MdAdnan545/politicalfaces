@@ -1,70 +1,59 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  BadgeCheck,
-  Check,
-  CircleAlert,
-  LogOut,
-  Plus,
-  ShieldCheck,
-  Upload,
-  Users,
-} from "lucide-react";
+
 import { accuracyDeclaration, regions } from "./data.js";
 import { apiRequest, resolveMediaUrl, useAuth } from "./auth.jsx";
 import { InvitationRegistrationPage } from "./pages/InvitationRegistrationPage.jsx";
 import { RepresentativeDashboard } from "./pages/RepresentativeDashboard.jsx";
 
-const blankProfile = {
-  name: "",
-  photoUrl: "",
-  state: "",
-  district: "",
-  constituency: "",
-  municipality: "",
-  ward: "",
-  office: "",
-  party: "",
-  status: "Serving",
-  bio: "",
-  publicContact: "",
-  previousRoles: "",
-  education: "",
-  intendedContests: "",
-};
+// const blankProfile = {
+//   name: "",
+//   photoUrl: "",
+//   state: "",
+//   district: "",
+//   constituency: "",
+//   municipality: "",
+//   ward: "",
+//   office: "",
+//   party: "",
+//   status: "Serving",
+//   bio: "",
+//   publicContact: "",
+//   previousRoles: "",
+//   education: "",
+//   intendedContests: "",
+// };
 
-const BHARATLAS_API = "https://bharatlas.com/api/v1";
+// const BHARATLAS_API = "https://bharatlas.com/api/v1";
 
-function isBharatlasDownloadUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.hostname === "data.bharatlas.com";
-  } catch {
-    return false;
-  }
-}
+// function isBharatlasDownloadUrl(value) {
+//   try {
+//     const url = new URL(value);
+//     return url.protocol === "https:" && url.hostname === "data.bharatlas.com";
+//   } catch {
+//     return false;
+//   }
+// }
 
-function formatBytes(bytes) {
-  if (!Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+// function formatBytes(bytes) {
+//   if (!Number.isFinite(bytes) || bytes < 0) return "";
+//   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+//   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+// }
 
-function PageStatus({ message, error = false }) {
-  if (!message) return null;
-  return (
-    <div
-      className={error ? "form-alert form-alert-error" : "form-alert"}
-      role="status"
-    >
-      {error ? <CircleAlert size={16} /> : <Check size={16} />}
-      {message}
-    </div>
-  );
-}
+// function PageStatus({ message, error = false }) {
+//   if (!message) return null;
+//   return (
+//     <div
+//       className={error ? "form-alert form-alert-error" : "form-alert"}
+//       role="status"
+//     >
+//       {error ? <CircleAlert size={16} /> : <Check size={16} />}
+//       {message}
+//     </div>
+//   );
+// }
 
 <InvitationRegistrationPage/>
+
 
 function RequiredDeclaration({ checked, onChange, label }) {
   return (
