@@ -11,17 +11,18 @@ A Java 17 / Spring Boot API and React application for discovering Indian public 
 
 ## Run locally
 
-Requirements: Docker Compose, Node.js 20+, and npm. The API requires `MONGODB_URI`; it reads this from `.env` or the process environment and has no local MongoDB fallback. Copy `.env.example` to `.env` and set your MongoDB Atlas connection string before starting the API.
+Requirements: Docker Compose, Node.js 20+, and npm. The API requires `MONGODB_URI`; it reads this from `.env` or the process environment and has no local MongoDB fallback. Copy `backend\.env.example` to the repository-root `.env` for Docker Compose and local Maven runs.
 
-To run the API directly with Maven from the project directory:
+To run the API directly with Maven, create the repository-root `.env` from `backend\.env.example`, then run:
 
 ```powershell
-mvn spring-boot:run
+cd backend
+.\mvnw.cmd spring-boot:run
 ```
 
 Ensure the Atlas database user can access `politicalface` and your current IP address is allowed in the Atlas network access list. URL-encode special characters in the username and password. Do not commit credentials to the repository.
 
-1. Copy `.env.example` to `.env`. Replace the JWT secret and bootstrap administrator credentials with local-only values.
+1. Copy `backend\.env.example` to the repository-root `.env`. Replace the JWT secret and bootstrap administrator credentials with local-only values.
 2. Start MongoDB and the API:
 
    ```powershell
@@ -38,7 +39,7 @@ Ensure the Atlas database user can access `politicalface` and your current IP ad
 
 Open the Vite URL (normally `http://localhost:5173`). Vite proxies `/api` requests to the API on port 8080. The first API start creates the configured bootstrap administrator if the email does not already exist. Keep the `.env` file private and do not use the example credentials in a deployed environment.
 
-To run the backend tests, use `.\mvnw.cmd clean test` from the repository root. The test suite disables MongoDB index creation and mocks repositories; it does not test integration with a running database.
+To run the backend tests, use `.\mvnw.cmd clean test` from the `backend` directory. The test suite disables MongoDB index creation and mocks repositories; it does not test integration with a running database.
 
 ## Cloudflare deployment
 
@@ -55,7 +56,7 @@ Create a Pages project from this repository and configure:
 
 ### API and database
 
-Deploy the root `Dockerfile` to a container host that supports Java 17. Configure these environment variables on the API:
+Deploy `backend\Dockerfile` to a container host that supports Java 17. Configure these environment variables on the API:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
@@ -89,7 +90,7 @@ sudo useradd --system --home-dir /opt/The Politicalface --shell /sbin/nologin Th
 sudo install -d -o The Politicalface -g The Politicalface /opt/The Politicalface
 ```
 
-From the repository root on Windows, build and upload the JAR. The artifact name comes from this project's Maven configuration:
+From the `backend` directory on Windows, build and upload the JAR. The artifact name comes from this project's Maven configuration:
 
 ```powershell
 .\mvnw.cmd -DskipTests package

@@ -1,6 +1,6 @@
 HELP.md
 target/
-.mvn/wrapper/maven-wrapper.jar
+backend/.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
 
@@ -36,6 +36,8 @@ build/
 frontend/node_modules/
 frontend/dist/
 frontend/.env
+backend/.env
+backend/.env.*
 .env
 .env.*
-!.env.example
+!backend/.env.example
