@@ -70,9 +70,9 @@ Deploy the root `Dockerfile` to a container host that supports Java 17. Configur
 
 The initial administrator is bootstrapped at API startup only if the configured email is not already present. Remove or rotate bootstrap credentials after initial provisioning. Do not expose the database publicly without network restrictions and authentication.
 
-### Oracle Cloud Always Free with Cloudflare Tunnel
+<!-- ### Oracle Cloud Always Free with Cloudflare Tunnel
 
-The API can run as a Java service on an Oracle Linux 9 ARM64 instance, with Cloudflare Tunnel proxying requests to the API over localhost. This avoids opening an API port on the VM. Confirm the selected instance is marked **Always Free** in the Oracle console before creating it; A1 capacity and free-tier eligibility vary by region and account.
+The API can run as a Java service on an Oracle Linux 9 ARM64 instance, with Cloudflare Tunnel proxying requests to the API over localhost. This avoids opening an API port on the VM. Confirm the selected instance is marked **Always Free** in the Oracle console before creating it; A1 capacity and free-tier eligibility vary by region and account. -->
 
 #### 1. Create the VM
 
