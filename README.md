@@ -209,6 +209,10 @@ The map uses imported geographic boundaries; no authoritative India-wide state o
 
 The importer also requires the HTTPS source URL and license. Supply a dataset whose license permits the intended use, and verify its geographic accuracy and hierarchy before importing it. Import parent boundaries before child data when the parent codes are not included in the same file.
 
+The admin boundary catalog also supports importing the Bharatlas `sbm_wards` layer. This server-side import streams the source GeoJSON in batches, imports only features whose source status is `APPROVED`, and creates a 2dsphere index for GPS-to-ward lookup. It records source/license attribution and maps the source ward number, state, district, and urban local body onto the resolved location. The import runs as an admin job and does not send user coordinates to Bharatlas.
+
+This is high-coverage, not complete or guaranteed current: the source reports about 70,417 features for roughly 3,300 urban local bodies, records spanning October 2021–January 2025, variable quality/delimitation dates, and no ward polygons for West Bengal, Tripura, Mizoram, and Manipur. GPS lookups outside an imported polygon return no ward; the app must not infer one from a nearby boundary. See [the layer metadata and license](https://bharatlas.com/api/v1/layers/sbm_wards) and [the source description](https://bharatlas.com/view/sbm_wards) before relying on or refreshing the data.
+
 ## Implemented workflows and limits
 
 - Multi-step public registration creates an active read-only account and saves the user's name and location. A verified Razorpay subscription unlocks political profile creation.

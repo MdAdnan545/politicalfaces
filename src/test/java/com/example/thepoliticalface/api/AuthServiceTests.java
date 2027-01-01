@@ -54,6 +54,32 @@ class AuthServiceTests {
 	}
 
 	@Test
+	void signupResolvesAndPersistsBoundaryMetadataWithoutCoordinates() {
+		AccountRepository accounts = mock(AccountRepository.class);
+		SubscriptionRecordRepository subscriptions = mock(SubscriptionRecordRepository.class);
+		PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
+		JwtEncoder jwtEncoder = mock(JwtEncoder.class);
+		GeographyService geography = mock(GeographyService.class);
+		AuthService authService = new AuthService(accounts, subscriptions, passwordEncoder, jwtEncoder, 60, geography);
+		when(accounts.existsByEmail("person@example.com")).thenReturn(false);
+		when(passwordEncoder.encode("a-secure-password")).thenReturn("hashed-password");
+		when(accounts.save(any(AccountDocument.class))).thenAnswer(call -> call.getArgument(0));
+		when(jwtEncoder.encode(any(JwtEncoderParameters.class))).thenReturn(
+				Jwt.withTokenValue("access-token").header("alg", "HS256").claim("sub", "account-1").build());
+		when(geography.locate(12.5, 78.5)).thenReturn(new AdministrativeLocation(
+				new AdministrativeLocation.BoundaryReference("state-code", "State"),
+				new AdministrativeLocation.BoundaryReference("district-code", "District"),
+				null, null, new AdministrativeLocation.BoundaryReference("ward-code", "Ward")));
+
+		LoginResponse response = authService.signup(new SignupRequest("person@example.com", "a-secure-password",
+				"Jordan", "Taylor", "India", "Pune", 12.5, 78.5));
+
+		assertEquals("ward-code", response.wardCode());
+		verify(accounts).save(org.mockito.ArgumentMatchers.argThat(account ->
+				"state-code".equals(account.stateCode) && "ward-code".equals(account.wardCode)));
+	}
+
+	@Test
 	void loginDowngradesLegacyRepresentativesWithoutAnActiveSubscription() {
 		AccountRepository accounts = mock(AccountRepository.class);
 		SubscriptionRecordRepository subscriptions = mock(SubscriptionRecordRepository.class);

@@ -15,6 +15,16 @@ public class AccountDocument {
 	public String lastName;
 	public String country;
 	public String city;
+	public String stateCode;
+	public String stateName;
+	public String districtCode;
+	public String districtName;
+	public String constituencyCode;
+	public String constituencyName;
+	public String municipalityCode;
+	public String municipalityName;
+	public String wardCode;
+	public String wardName;
 	public String role;
 	public String status;
 	public Instant createdAt;

@@ -15,5 +15,9 @@ public record PublicPost(
 		String date,
 		List<String> mediaUrls,
 		long likes,
-		long comments) {
+		long comments,
+		String authorId,
+		String wardCode,
+		String districtCode,
+		String postType) {
 }

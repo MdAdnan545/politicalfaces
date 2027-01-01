@@ -63,5 +63,7 @@ class MongoMediaServiceTests {
 		assertTrue(mediaService.ownsMedia("account-1", url));
 		assertFalse(mediaService.ownsMedia("account-2", url));
 		assertFalse(mediaService.ownsMedia("account-1", "/api/public/media/invalid.jpg"));
+		assertFalse(mediaService.ownsMedia("account-1", "https://external.example" + url));
+		assertFalse(mediaService.ownsMedia("account-1", url + "?download=1"));
 	}
 }

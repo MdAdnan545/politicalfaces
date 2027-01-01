@@ -24,7 +24,8 @@ public record Representative(
 		int complaintsRaised,
 		int complaintsAddressed,
 		List<String> badges,
-		Instant updatedAt) {
+		Instant updatedAt,
+		String partyLogoUrl) {
 
 
 

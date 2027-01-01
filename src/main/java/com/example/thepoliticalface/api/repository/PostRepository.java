@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface PostRepository extends MongoRepository<PostDocument, String> {
 	List<PostDocument> findAllByOrderByCreatedAtDesc();
+	List<PostDocument> findAllByOrderByCreatedAtDescIdAsc();
 	List<PostDocument> findByRepresentativeIdOrderByCreatedAtDesc(String representativeId);
 	List<PostDocument> findByRepresentativeIdInOrderByCreatedAtDesc(List<String> representativeIds);
 }

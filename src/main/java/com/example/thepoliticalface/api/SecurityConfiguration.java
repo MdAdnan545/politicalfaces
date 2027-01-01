@@ -87,6 +87,7 @@ public class SecurityConfiguration {
 						.requestMatchers("/api/auth/me").authenticated()
 						.requestMatchers("/api/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/representative/**").hasRole("REPRESENTATIVE")
+						.requestMatchers("/api/posts", "/api/posts/**", "/api/media").hasAnyRole("USER", "REPRESENTATIVE")
 						.requestMatchers("/api/subscriptions/create-order", "/api/subscriptions/verify-payment")
 						.hasAnyRole("USER", "REPRESENTATIVE")
 						.requestMatchers("/api/subscriptions/**").authenticated()

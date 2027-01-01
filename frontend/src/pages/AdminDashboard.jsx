@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { apiRequest, useAuth } from "../auth.jsx";
+import { apiRequest, resolveMediaUrl, useAuth } from "../auth.jsx";
 
 import {
   Check,
@@ -22,6 +22,12 @@ export const AdminDashboard = () => {
   const [bharatlasLoaded, setBharatlasLoaded] = useState(false);
   const [bharatlasLoading, setBharatlasLoading] = useState(false);
   const [bharatlasError, setBharatlasError] = useState("");
+  const [wardImportJob, setWardImportJob] = useState(null);
+  const [wardImportStarting, setWardImportStarting] = useState(false);
+  const [partyLogoCatalog, setPartyLogoCatalog] = useState([]);
+  const [partyLogoBusy, setPartyLogoBusy] = useState(false);
+  const [partyLogoMessage, setPartyLogoMessage] = useState("");
+  const [partyLogoError, setPartyLogoError] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [registeredUsers, setRegisteredUsers] = useState([]);
@@ -60,11 +66,44 @@ export const AdminDashboard = () => {
     };
   }, [token, user?.role]);
 
+  useEffect(() => {
+    if (!wardImportJob || !["QUEUED", "RUNNING"].includes(wardImportJob.status)) return undefined;
+    const timer = setTimeout(() => {
+      apiRequest(`admin/boundaries/import/jobs/${encodeURIComponent(wardImportJob.id)}`, { token })
+        .then(setWardImportJob)
+        .catch((cause) => {
+          setWardImportJob((current) => current
+            ? { ...current, status: "FAILED", error: cause.message }
+            : current);
+        });
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [token, wardImportJob]);
+
+  useEffect(() => {
+    let active = true;
+    if (!token || user?.role !== "ADMIN") return () => { active = false; };
+    apiRequest("admin/party-logos", { token })
+      .then((catalog) => {
+        if (active) setPartyLogoCatalog(Array.isArray(catalog) ? catalog : []);
+      })
+      .catch((cause) => {
+        if (active) setPartyLogoError(cause.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, user?.role]);
+
   function PageStatus({ message, error = false }) {
     if (!message) return null;
     return (
       <div
-        className={error ? "form-alert form-alert-error" : "form-alert"}
+        className={`my-[11px] flex items-start gap-2 rounded-[5px] border p-[14px] text-sm leading-[1.6] ${
+          error
+            ? "border-[#eddbd5] bg-[#fbf2ef] text-[#a05447]"
+            : "border-[#d5e5d4] bg-[#f1f7f0] text-[#4f704e]"
+        } [&_svg]:shrink-0`}
         role="status"
       >
         {error ? <CircleAlert size={16} /> : <Check size={16} />}
@@ -94,6 +133,49 @@ export const AdminDashboard = () => {
       form.reset();
     } catch (cause) {
       setError(cause.message);
+    }
+  }
+
+  async function importBharatlasWards() {
+    setWardImportStarting(true);
+    setError("");
+    try {
+      const job = await apiRequest("admin/boundaries/import/bharatlas-sbm-wards", {
+        method: "POST",
+        token,
+      });
+      setWardImportJob(job);
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setWardImportStarting(false);
+    }
+  }
+
+  async function savePartyLogo(event) {
+    event.preventDefault();
+    setPartyLogoBusy(true);
+    setPartyLogoError("");
+    setPartyLogoMessage("");
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    data.set("rightsConfirmed", form.elements.rightsConfirmed.checked ? "true" : "false");
+    try {
+      const result = await apiRequest("admin/party-logos", {
+        method: "POST",
+        token,
+        body: data,
+      });
+      setPartyLogoCatalog((current) => [
+        ...current.filter((logo) => logo.id !== result.partyLogo.id),
+        result.partyLogo,
+      ].sort((a, b) => a.partyName.localeCompare(b.partyName)));
+      setPartyLogoMessage(result.message);
+      form.reset();
+    } catch (cause) {
+      setPartyLogoError(cause.message);
+    } finally {
+      setPartyLogoBusy(false);
     }
   }
 
@@ -154,6 +236,7 @@ export const AdminDashboard = () => {
       const layers = result.data
         .filter(
           (layer) =>
+            layer.id === "sbm_wards" ||
             layer.id === "lgd_blocks" ||
             layer.id === "lgd_panchayats" ||
             /^wards_/.test(layer.id),
@@ -223,39 +306,43 @@ export const AdminDashboard = () => {
   if (!user || !token || user.role !== "ADMIN")
     return <Navigate to="/login" replace />;
   return (
-    <main className="dashboard-shell admin-shell">
-      <div className="dashboard-heading">
+    <main className="mx-auto max-w-[1160px] px-5 pt-[52px] pb-20 max-[680px]:px-[13px] max-[680px]:pt-8 max-[680px]:pb-14">
+      <div className="mb-5 flex items-start justify-between gap-[18px] max-[680px]:flex-col">
         <div>
-          <p className="eyebrow">SUPER ADMIN</p>
-          <h1>Super administration</h1>
-          <p>Manage accounts, public profiles, and geographic directory data.</p>
+          <p className="mb-[7px] text-xs font-bold uppercase tracking-[1.45px] text-[#68776c]">SUPER ADMIN</p>
+          <h1 className="m-0 break-words font-[Manrope] text-[34px] font-bold tracking-[-.7px] text-[#27382c] max-[680px]:text-[29px]">Super administration</h1>
+          <p className="mt-[6px] text-base leading-[1.65] text-[#7a837b] max-[680px]:text-sm">Manage accounts, public profiles, and geographic directory data.</p>
         </div>
-        <button className="button button-outline" onClick={signOut}>
+        <button className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-[9px] rounded-md border border-[#d9ded6] bg-transparent px-[18px] py-[14px] text-sm font-bold text-[#264d3a] hover:bg-[#eff1ea] max-[680px]:self-end" onClick={signOut}>
           <LogOut size={15} /> Sign out
         </button>
       </div>
       <PageStatus message={message} />
       <PageStatus message={error} error />
-      <section className="dashboard-card registered-users-card">
-        <div className="dashboard-card-heading">
+      <section className="mt-[15px] rounded-lg border border-[#e4e8e0] bg-white p-7 max-[680px]:px-4 max-[680px]:py-5">
+        <div className="mb-5 flex items-center justify-between text-[#648068]">
           <div>
-            <p className="eyebrow">ACCOUNT MANAGEMENT</p>
-            <h2>Registered users</h2>
+            <p className="mb-[5px] text-xs font-bold uppercase tracking-[1.45px] text-[#68776c]">ACCOUNT MANAGEMENT</p>
+            <h2 className="m-0 font-[Manrope] text-2xl font-bold text-[#2c3e31]">Registered users</h2>
           </div>
           <ShieldCheck size={20} />
         </div>
-        <p className="account-intro">
+        <p className="my-2 mb-5 text-[15px] leading-[1.7] text-[#788178]">
           Review every account by role. Removing a profile hides it from the
           public directory and records your reason; the account remains active.
         </p>
-        <div className="registered-user-tabs" role="tablist" aria-label="User sections">
+        <div className="my-[14px] mb-[17px] flex flex-wrap gap-2" role="tablist" aria-label="User sections">
           {sections.map((section) => (
             <button
               key={section.id}
               type="button"
               role="tab"
               aria-selected={userSection === section.id}
-              className={`button ${userSection === section.id ? "button-dark" : "button-outline"}`}
+              className={`inline-flex cursor-pointer items-center justify-center gap-[9px] rounded-md px-[13px] py-[10px] text-xs font-bold transition-colors max-[680px]:px-[9px] max-[680px]:py-[9px] max-[680px]:text-[10px] ${
+                userSection === section.id
+                  ? "bg-[#264d3a] text-white hover:bg-[#183b2c]"
+                  : "border border-[#d9ded6] bg-transparent text-[#264d3a] hover:bg-[#eff1ea]"
+              } [&_span]:inline-grid [&_span]:h-5 [&_span]:min-w-5 [&_span]:place-items-center [&_span]:rounded-full [&_span]:bg-white/20 [&_span]:px-[5px] [&_span]:text-[10px]`}
               onClick={() => setUserSection(section.id)}
             >
               {section.label} <span>{section.count}</span>
@@ -264,12 +351,12 @@ export const AdminDashboard = () => {
         </div>
         <PageStatus message={usersError} error />
         {usersError ? null : usersLoading ? (
-          <p className="queue-empty">Loading registered users…</p>
+          <p className="py-1.5 text-sm text-[#879087]">Loading registered users…</p>
         ) : userSection === "removed" ? (
           removedProfiles.length ? (
-            <div className="registered-user-list">
+            <div className="border-t border-[#e8ebe4]">
               {removedProfiles.map((profile) => (
-                <article className="registered-user-row" key={profile.profileId}>
+                <article className="flex items-start justify-between gap-[18px] border-b border-[#eceee8] py-[17px] max-[680px]:flex-col" key={profile.profileId}>
                   <div>
                     <strong>{profile.profileName || "Unnamed profile"}</strong>
                     <small>{profile.accountEmail || "Account unavailable"} · Removed {formatDate(profile.removedAt)}</small>
@@ -279,36 +366,36 @@ export const AdminDashboard = () => {
               ))}
             </div>
           ) : (
-            <p className="queue-empty">No profiles have been removed.</p>
+            <p className="py-1.5 text-sm text-[#879087]">No profiles have been removed.</p>
           )
         ) : visibleUsers.length ? (
-          <div className="registered-user-list">
+          <div className="border-t border-[#e8ebe4]">
             {visibleUsers.map((item) => (
-              <article className="registered-user-row" key={item.id}>
-                <div className="registered-user-details">
-                  <strong>{userName(item)}</strong>
-                  <small>{item.email} · {item.role} · {item.status}</small>
-                  <small>
+              <article className="flex items-start justify-between gap-[18px] border-b border-[#eceee8] py-[17px] max-[680px]:flex-col" key={item.id}>
+                <div className="flex min-w-0 flex-col gap-[5px]">
+                  <strong className="break-words text-sm text-[#34483a]">{userName(item)}</strong>
+                  <small className="break-words text-[11px] leading-[1.5] text-[#7e887f]">{item.email} · {item.role} · {item.status}</small>
+                  <small className="break-words text-[11px] leading-[1.5] text-[#7e887f]">
                     Joined {formatDate(item.createdAt)}
                     {item.city || item.country
                       ? ` · ${[item.city, item.country].filter(Boolean).join(", ")}`
                       : ""}
                   </small>
                   {item.profileId && (
-                    <p>
+                    <p className="my-0.5 break-words text-xs leading-[1.5] text-[#68756b]">
                       Profile: {item.profileName || "Unnamed profile"}
                       {item.profileRemoved ? " · Removed" : ""}
                     </p>
                   )}
                   {item.profileRemoved && item.removalReason && (
-                    <p><strong>Removal reason:</strong> {item.removalReason}</p>
+                    <p className="my-0.5 break-words text-xs leading-[1.5] text-[#68756b]"><strong>Removal reason:</strong> {item.removalReason}</p>
                   )}
                 </div>
                 {item.profileId && !item.profileRemoved && (
-                  <div className="registered-user-actions">
+                  <div className="w-full max-w-[390px] shrink-0 max-[680px]:w-full">
                     {removeProfileId === item.profileId ? (
                       <form
-                        className="profile-removal-form"
+                        className="grid gap-[9px] [&_label]:grid [&_label]:gap-[6px] [&_label]:text-[11px] [&_label]:font-bold [&_label]:text-[#536354] [&_textarea]:w-full [&_textarea]:resize-y [&_textarea]:rounded-[5px] [&_textarea]:border [&_textarea]:border-[#e1e6de] [&_textarea]:bg-[#fcfcfa] [&_textarea]:px-[10px] [&_textarea]:py-[9px] [&_textarea]:text-xs [&_textarea]:leading-[1.5] [&>div]:flex [&>div]:justify-end [&>div]:gap-2 max-[680px]:[&>div]:flex-col"
                         onSubmit={(event) => removeProfile(event, item)}
                       >
                         <label>
@@ -323,7 +410,7 @@ export const AdminDashboard = () => {
                         </label>
                         <div>
                           <button
-                            className="button button-outline"
+                            className="inline-flex cursor-pointer items-center justify-center gap-[9px] rounded-md border border-[#d9ded6] bg-transparent px-3 py-2.5 text-[11px] font-bold text-[#264d3a] hover:bg-[#eff1ea] max-[680px]:flex-1"
                             type="button"
                             disabled={removeBusy}
                             onClick={() => {
@@ -333,14 +420,14 @@ export const AdminDashboard = () => {
                           >
                             Cancel
                           </button>
-                          <button className="button button-dark" disabled={removeBusy}>
+                          <button className="inline-flex cursor-pointer items-center justify-center gap-[9px] rounded-md bg-[#264d3a] px-3 py-2.5 text-[11px] font-bold text-white hover:bg-[#183b2c] disabled:cursor-wait disabled:opacity-60 max-[680px]:flex-1">
                             <Trash2 size={15} /> {removeBusy ? "Removing…" : "Remove profile"}
                           </button>
                         </div>
                       </form>
                     ) : (
                       <button
-                        className="button button-outline"
+                        className="inline-flex cursor-pointer items-center justify-center gap-[9px] whitespace-nowrap rounded-md border border-[#d9ded6] bg-transparent px-[18px] py-[14px] text-sm font-bold text-[#264d3a] hover:bg-[#eff1ea] max-[680px]:w-full"
                         type="button"
                         onClick={() => {
                           setRemoveProfileId(item.profileId);
@@ -356,29 +443,95 @@ export const AdminDashboard = () => {
             ))}
           </div>
         ) : (
-          <p className="queue-empty">No users in this section.</p>
+          <p className="py-1.5 text-sm text-[#879087]">No users in this section.</p>
         )}
       </section>
-      <section className="dashboard-card invite-card">
-        <div className="dashboard-card-heading">
+      <section className="mt-[15px] rounded-lg border border-[#e4e8e0] bg-white p-7 max-[680px]:px-4 max-[680px]:py-5">
+        <div className="mb-4 flex items-center justify-between gap-3 text-[#648068]">
           <div>
-            <p className="eyebrow">GEOGRAPHIC DIRECTORY</p>
-            <h2>Import licensed GeoJSON boundaries</h2>
+            <p className="mb-[5px] text-xs font-bold uppercase tracking-[1.45px] text-[#68776c]">PARTY IDENTITY</p>
+            <h2 className="m-0 font-[Manrope] text-2xl font-bold text-[#2c3e31]">Authorized party logos</h2>
           </div>
           <ShieldCheck size={20} />
         </div>
-        <p className="account-intro">
+        <p className="my-2 mb-4 text-sm leading-6 text-[#788178]">
+          Upload only logos you are authorized to store and display. Politicians’ party names are matched against the party name and aliases; a matched logo appears as a badge on their photo and profile.
+        </p>
+        <form className="grid grid-cols-2 gap-3 text-sm max-[680px]:grid-cols-1 [&_label]:flex [&_label]:flex-col [&_label]:gap-[6px] [&_label]:font-semibold [&_label]:text-[#516051] [&_input]:min-h-11 [&_input]:w-full [&_input]:rounded-[5px] [&_input]:border [&_input]:border-[#e1e6de] [&_input]:bg-[#fcfcfa] [&_input]:px-[10px] [&_input]:py-[9px] [&_input]:text-sm [&_input]:font-normal [&_input]:text-[#344439] [&_input]:outline-none [&_input:focus]:border-[#9bb39c] [&_input:focus]:ring-[3px] [&_input:focus]:ring-[#8ba68c]/10 [&_textarea]:w-full [&_textarea]:resize-y [&_textarea]:rounded-[5px] [&_textarea]:border [&_textarea]:border-[#e1e6de] [&_textarea]:bg-[#fcfcfa] [&_textarea]:px-[10px] [&_textarea]:py-[9px] [&_textarea]:text-sm [&_textarea]:font-normal [&_textarea]:text-[#344439]"
+          onSubmit={savePartyLogo}
+        >
+          <label>
+            Party name
+            <input name="partyName" required maxLength={120} />
+          </label>
+          <label>
+            Image file (JPEG, PNG, or WebP; up to 5 MB)
+            <input name="file" type="file" accept="image/jpeg,image/png,image/webp" required />
+          </label>
+          <label className="col-span-2 max-[680px]:col-span-1">
+            Alternate names (one per line)
+            <textarea name="aliases" rows={2} placeholder="Common abbreviations and alternate spellings" />
+          </label>
+          <label>
+            License
+            <input name="license" required maxLength={120} placeholder="e.g. CC BY 4.0, public domain, permission" />
+          </label>
+          <label>
+            Attribution / creator
+            <input name="attribution" required maxLength={240} />
+          </label>
+          <label className="col-span-2 max-[680px]:col-span-1">
+            Source URL (optional)
+            <input name="sourceUrl" type="url" placeholder="https://…" />
+          </label>
+          <label className="col-span-2 max-[680px]:col-span-1">
+            Rights basis
+            <input name="rightsBasis" required maxLength={500} placeholder="Why this logo may be stored and displayed" />
+          </label>
+          <label className="col-span-2 flex flex-row items-start gap-2 font-normal text-[#68756b] max-[680px]:col-span-1">
+            <input name="rightsConfirmed" type="checkbox" required className="mt-1 h-4 w-4 accent-[#315b3f]" />
+            I confirm that this logo may be stored and displayed by this service under the license or permission stated above.
+          </label>
+          <button className="col-span-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#264d3a] px-4 py-2 text-sm font-bold text-white hover:bg-[#183b2c] disabled:cursor-wait disabled:opacity-60 max-[680px]:col-span-1" disabled={partyLogoBusy}>
+            <Upload size={15} /> {partyLogoBusy ? "Saving logo…" : "Save party logo"}
+          </button>
+        </form>
+        <PageStatus message={partyLogoMessage} />
+        <PageStatus message={partyLogoError} error />
+        {partyLogoCatalog.length > 0 && (
+          <ul className="mt-4 grid grid-cols-2 gap-2 p-0 sm:grid-cols-3 lg:grid-cols-4">
+            {partyLogoCatalog.map((logo) => (
+              <li key={logo.id} className="flex items-center gap-2 rounded-md border border-[#e8ebe4] p-2 text-xs text-[#536354]">
+                <img src={resolveMediaUrl(logo.logoUrl)} alt="" className="h-8 w-8 rounded-full border border-[#e4e8e0] bg-white object-contain p-1" />
+                <span className="min-w-0">
+                  <strong className="block truncate">{logo.partyName}</strong>
+                  <small className="text-[#879087]">{logo.license}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="mt-[15px] rounded-lg border border-[#e4e8e0] bg-white p-7 max-[680px]:px-4 max-[680px]:py-5">
+        <div className="mb-5 flex items-center justify-between text-[#648068]">
+          <div>
+            <p className="mb-[5px] text-xs font-bold uppercase tracking-[1.45px] text-[#68776c]">GEOGRAPHIC DIRECTORY</p>
+            <h2 className="m-0 font-[Manrope] text-2xl font-bold text-[#2c3e31]">Import licensed GeoJSON boundaries</h2>
+          </div>
+          <ShieldCheck size={20} />
+        </div>
+        <p className="my-2 mb-5 text-[15px] leading-[1.7] text-[#788178]">
           Import state, district, constituency, municipality, or ward features.
-          Each feature needs <code>properties.code</code>,{" "}
-          <code>properties.name</code>, <code>properties.level</code>, an
-          optional <code>properties.parentCode</code>, and Polygon or
+          Each feature needs           <code className="rounded-[3px] bg-[#f0f3ed] px-1 py-0.5 text-xs text-[#49664e]">properties.code</code>,{" "}
+          <code className="rounded-[3px] bg-[#f0f3ed] px-1 py-0.5 text-xs text-[#49664e]">properties.name</code>, <code className="rounded-[3px] bg-[#f0f3ed] px-1 py-0.5 text-xs text-[#49664e]">properties.level</code>, an
+          optional <code className="rounded-[3px] bg-[#f0f3ed] px-1 py-0.5 text-xs text-[#49664e]">properties.parentCode</code>, and Polygon or
           MultiPolygon geometry.
         </p>
-        <form className="dashboard-form" onSubmit={importBoundaries}>
-          <label className="wide-field file-field">
+        <form className="grid grid-cols-2 gap-3 text-sm max-[680px]:grid-cols-1 max-[680px]:gap-[10px] [&_label]:flex [&_label]:flex-col [&_label]:gap-[6px] [&_label]:text-sm [&_label]:font-bold [&_label]:text-[#516051] [&_input]:min-h-12 [&_input]:w-full [&_input]:rounded-[5px] [&_input]:border [&_input]:border-[#e1e6de] [&_input]:bg-[#fcfcfa] [&_input]:px-[10px] [&_input]:py-[9px] [&_input]:text-[15px] [&_input]:font-normal [&_input]:text-[#344439] [&_input]:outline-none [&_input:focus]:border-[#9bb39c] [&_input:focus]:ring-[3px] [&_input:focus]:ring-[#8ba68c]/10" onSubmit={importBoundaries}>
+          <label className="col-span-2 flex min-h-12 flex-row items-center gap-[9px] rounded-[5px] border border-dashed border-[#cbd6c9] bg-[#f8faf6] p-[11px] text-sm text-[#5a725b] max-[680px]:col-span-1">
             <Upload size={15} />
             GeoJSON FeatureCollection
-            <input
+            <input className="ml-auto max-w-[70%] border-0 bg-transparent p-0.5 text-xs"
               name="file"
               type="file"
               accept=".geojson,.json,application/geo+json,application/json"
@@ -403,20 +556,20 @@ export const AdminDashboard = () => {
               placeholder="License name and version"
             />
           </label>
-          <button className="button button-dark account-button wide-field">
+          <button           className="col-span-2 mt-1 inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-[9px] rounded-md bg-[#264d3a] px-[18px] py-[14px] text-sm font-bold text-white hover:bg-[#183b2c] max-[680px]:col-span-1">
             <Upload size={15} /> Import boundary data
           </button>
         </form>
         {boundaryMessage && <PageStatus message={boundaryMessage} />}
       </section>
-      <section className="dashboard-card invite-card">
-        <div className="dashboard-card-heading">
+      <section className="mt-[15px] rounded-lg border border-[#e4e8e0] bg-white p-7 max-[680px]:px-4 max-[680px]:py-5">
+        <div className="mb-5 flex items-center justify-between text-[#648068]">
           <div>
-            <p className="eyebrow">ON-DEMAND DATA CATALOG</p>
-            <h2>Bharatlas boundary layers</h2>
+            <p className="mb-[5px] text-xs font-bold uppercase tracking-[1.45px] text-[#68776c]">ON-DEMAND DATA CATALOG</p>
+            <h2 className="m-0 font-[Manrope] text-2xl font-bold text-[#2c3e31]">Bharatlas boundary layers</h2>
           </div>
           <a
-            className="bharatlas-source-link"
+            className="text-sm font-bold text-[#60775f]"
             href="https://bharatlas.com/"
             target="_blank"
             rel="noopener noreferrer"
@@ -424,14 +577,14 @@ export const AdminDashboard = () => {
             Bharatlas ↗
           </a>
         </div>
-        <p className="account-intro">
+        <p className="my-2 mb-5 text-[15px] leading-[1.7] text-[#788178]">
           Browse LGD block and panchayat boundaries and city ward datasets.
           Loading the catalog only retrieves layer metadata; it does not
           download or import boundary data.
         </p>
-        <div className="bharatlas-catalog-controls">
+        <div className="flex flex-wrap items-end gap-3 [&_label]:flex [&_label]:min-w-[190px] [&_label]:flex-1 [&_label]:flex-col [&_label]:gap-[6px] [&_label]:text-sm [&_label]:font-bold [&_label]:text-[#516051] [&_input]:min-h-12 [&_input]:w-full [&_input]:rounded-[5px] [&_input]:border [&_input]:border-[#e1e6de] [&_input]:bg-[#fcfcfa] [&_input]:px-[10px] [&_input]:py-[9px] [&_input]:text-[15px] [&_input]:font-normal [&_input]:text-[#344439] [&_input:focus]:border-[#9bb39c] [&_input:focus]:outline-none [&_input:focus]:ring-[3px] [&_input:focus]:ring-[#8ba68c]/10">
           <button
-            className="button button-outline"
+            className="inline-flex cursor-pointer items-center justify-center gap-[9px] rounded-md border border-[#d9ded6] bg-transparent px-[18px] py-[14px] text-sm font-bold text-[#264d3a] hover:bg-[#eff1ea] disabled:cursor-wait disabled:opacity-60"
             type="button"
             onClick={loadBharatlasLayers}
             disabled={bharatlasLoading}
@@ -455,41 +608,43 @@ export const AdminDashboard = () => {
         </div>
         {bharatlasError && <PageStatus message={bharatlasError} error />}
         {bharatlasLoaded && (
-          <p className="bharatlas-result-count">
+          <p className="my-3 mb-[7px] text-[13px] text-[#818980]">
             {visibleBharatlasLayers.length} of {bharatlasLayers.length} relevant
             layers
           </p>
         )}
         {bharatlasLoaded && visibleBharatlasLayers.length > 0 && (
-          <div className="bharatlas-layer-list">
+          <div className="grid max-h-[290px] overflow-auto rounded-[5px] border border-[#e7eae3]">
             {visibleBharatlasLayers.map((layer) => {
               const label =
                 layer.level_meta?.label || `${layer.level} · ${layer.id}`;
               return (
                 <button
-                  className={`bharatlas-layer-option${bharatlasLayerId === layer.id ? " is-selected" : ""}`}
+                  className={`flex w-full items-center justify-between gap-3 border-0 border-b border-[#edf0e9] bg-white px-3 py-[13px] text-left last:border-b-0 hover:bg-[#f2f5ef] ${
+                    bharatlasLayerId === layer.id ? "bg-[#f2f5ef]" : ""
+                  }`}
                   type="button"
                   key={layer.id}
                   onClick={() => setBharatlasLayerId(layer.id)}
                 >
-                  <span>
-                    <strong>{label}</strong>
-                    <small>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <strong className="text-sm text-[#405342]">{label}</strong>
+                    <small className="break-words text-xs text-[#818980]">
                       {layer.id} · {layer.source} ·{" "}
                       {Number(layer.rows).toLocaleString()} features
                     </small>
                   </span>
-                  <span>{layer.licence}</span>
+                  <span className="shrink-0 text-xs text-[#6b796b]">{layer.licence}</span>
                 </button>
               );
             })}
           </div>
         )}
         {bharatlasLoaded && visibleBharatlasLayers.length === 0 && (
-          <p className="queue-empty">No matching layers. Try another search.</p>
+          <p className="py-1.5 text-sm text-[#879087]">No matching layers. Try another search.</p>
         )}
         {selectedBharatlasLayer && (
-          <div className="bharatlas-layer-details">
+          <div className="mt-[14px] rounded-[5px] border border-[#e6e9e2] bg-[#fafbf8] p-[14px] [&_p]:my-[6px] [&_p]:break-words [&_p]:text-[13px] [&_p]:leading-[1.6] [&_p]:text-[#687469] [&_h3]:mt-0 [&_h3]:mb-2 [&_h3]:font-[Manrope] [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-[#344a39] [&_code]:text-xs [&_a]:rounded [&_a]:border [&_a]:border-[#dfe6dc] [&_a]:bg-white [&_a]:px-[9px] [&_a]:py-[7px] [&_a]:text-xs [&_a]:font-bold [&_a]:text-[#506c52] [&_a:hover]:bg-[#eff4ed]">
             <h3>
               {selectedBharatlasLayer.level_meta?.label ||
                 selectedBharatlasLayer.id}
@@ -514,11 +669,46 @@ export const AdminDashboard = () => {
               <p>{selectedBharatlasLayer.notes}</p>
             )}
             {selectedBharatlasLayer.licence_notice && (
-              <p className="bharatlas-license-warning">
+              <p className="rounded border border-[#eadfc8] bg-[#f8f4e9] p-[9px] text-[#806c3f]">
                 {selectedBharatlasLayer.licence_notice}
               </p>
             )}
-            <div className="bharatlas-downloads">
+            {selectedBharatlasLayer.id === "sbm_wards" && (
+              <div className="mt-3 rounded border border-[#e7e2d4] bg-[#fbf8ef] p-3">
+                <p className="m-0 text-sm leading-6 text-[#675f4b]">
+                  This dataset has 70,417 source features from Oct 2021–Jan 2025, but coverage and delimitation quality vary. It has no ward boundaries for West Bengal, Tripura, Mizoram, or Manipur. Only approved features are imported; uncovered points will remain without a ward rather than receive a guessed number. Exact user coordinates stay in this app and are not sent to Bharatlas.
+                </p>
+                <button
+                  type="button"
+                  className="mt-3 inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md bg-[#264d3a] px-4 py-2 text-sm font-bold text-white hover:bg-[#183b2c] disabled:cursor-wait disabled:opacity-60"
+                  onClick={importBharatlasWards}
+                  disabled={wardImportStarting || ["QUEUED", "RUNNING"].includes(wardImportJob?.status)}
+                >
+                  <Upload size={15} />
+                  {wardImportStarting
+                    ? "Starting ward import…"
+                    : ["QUEUED", "RUNNING"].includes(wardImportJob?.status)
+                      ? "Importing wards…"
+                      : wardImportJob?.status === "COMPLETED"
+                        ? "Import wards again"
+                        : "Import approved ward polygons"}
+                </button>
+                {wardImportJob && (
+                  <div className="mt-3">
+                    {wardImportJob.status === "FAILED" ? (
+                      <PageStatus message={wardImportJob.error} error />
+                    ) : (
+                      <PageStatus
+                        message={wardImportJob.status === "COMPLETED"
+                          ? `Import complete: ${wardImportJob.imported.toLocaleString()} wards imported, ${wardImportJob.skipped.toLocaleString()} non-approved rows skipped (${wardImportJob.rowsSeen.toLocaleString()} source rows processed).`
+                          : `${wardImportJob.status === "QUEUED" ? "Queued" : "Importing"}: ${wardImportJob.imported.toLocaleString()} wards imported; ${wardImportJob.rowsSeen.toLocaleString()} rows processed.`}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap gap-[7px]">
               {Object.entries(selectedBharatlasLayer.downloads || {}).map(
                 ([format, download]) =>
                   isBharatlasDownloadUrl(download.url) && (
@@ -533,7 +723,7 @@ export const AdminDashboard = () => {
                   ),
               )}
             </div>
-            <p className="bharatlas-import-note">
+            <p className="mt-3 text-[#8a7049]">
               Downloads open from Bharatlas and are not imported automatically.
               The current importer accepts GeoJSON up to 25 MB and 5,000
               features; PMTiles and Parquet need a separate import path.

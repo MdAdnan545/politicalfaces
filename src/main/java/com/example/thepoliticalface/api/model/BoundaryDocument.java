@@ -2,6 +2,8 @@ package com.example.thepoliticalface.api.model;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.GeoSpatialIndexType;
+import org.springframework.data.mongodb.core.index.GeoSpatialIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
@@ -14,7 +16,14 @@ public class BoundaryDocument {
 	public String name;
 	public String level;
 	public String parentCode;
+	@GeoSpatialIndexed(type = GeoSpatialIndexType.GEO_2DSPHERE)
 	public Map<String, Object> geometry;
+	public String stateCode;
+	public String stateName;
+	public String districtCode;
+	public String districtName;
+	public String municipalityCode;
+	public String municipalityName;
 	public String sourceUrl;
 	public String license;
 	public String importedBy;

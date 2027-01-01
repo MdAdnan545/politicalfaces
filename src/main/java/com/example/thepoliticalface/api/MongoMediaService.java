@@ -71,6 +71,20 @@ public class MongoMediaService {
 		return metadata != null && accountId != null && accountId.equals(metadata.getString("accountId"));
 	}
 
+	public void deleteOwnedMedia(String accountId, String url) {
+		String filename = filenameFromUrl(url);
+		Matcher matcher = filename == null ? null : MEDIA_FILENAME.matcher(filename);
+		if (matcher == null || !matcher.matches()) {
+			throw new IllegalArgumentException("Invalid media URL.");
+		}
+		GridFSFile file = findFile(matcher.group(1));
+		Document metadata = file == null ? null : file.getMetadata();
+		if (metadata == null || accountId == null || !accountId.equals(metadata.getString("accountId"))) {
+			throw new IllegalArgumentException("Media is not owned by this account.");
+		}
+		gridFsTemplate.delete(Query.query(Criteria.where("_id").is(new ObjectId(matcher.group(1)))));
+	}
+
 	public GridFsResource load(String filename) {
 		Matcher matcher = MEDIA_FILENAME.matcher(filename);
 		if (!matcher.matches()) {
@@ -90,8 +104,11 @@ public class MongoMediaService {
 	private String filenameFromUrl(String url) {
 		if (url == null || url.isBlank()) return null;
 		try {
-			String path = URI.create(url).getPath();
-			if (path == null || !path.startsWith(PUBLIC_PATH)) return null;
+			URI uri = URI.create(url);
+			String path = uri.getPath();
+			if (uri.getScheme() != null || uri.getRawAuthority() != null
+					|| uri.getRawQuery() != null || uri.getRawFragment() != null
+					|| path == null || !path.startsWith(PUBLIC_PATH)) return null;
 			return path.substring(PUBLIC_PATH.length());
 		} catch (IllegalArgumentException exception) {
 			return null;

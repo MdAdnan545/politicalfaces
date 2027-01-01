@@ -29,13 +29,15 @@ public class ProfileController {
 	private final AccountRepository accounts;
 	private final AuthService authService;
 	private final MongoMediaService mediaService;
+	private final PartyLogoService partyLogos;
 
 	public ProfileController(RepresentativeRepository representatives, AccountRepository accounts, AuthService authService,
-			MongoMediaService mediaService) {
+			MongoMediaService mediaService, PartyLogoService partyLogos) {
 		this.representatives = representatives;
 		this.accounts = accounts;
 		this.authService = authService;
 		this.mediaService = mediaService;
+		this.partyLogos = partyLogos;
 	}
 
 	@GetMapping("/me")
@@ -63,6 +65,7 @@ public class ProfileController {
 				profile.complaintsAddressed, profile.badges, true);
 		Map<String, Object> result = new HashMap<>();
 		result.put("profile", current);
+		result.put("partyLogoUrl", partyLogoUrl(profile.party));
 		result.put("removed", profile.removedAt != null);
 		if (profile.removedAt != null) {
 			result.put("removalReason", profile.removalReason);
@@ -91,7 +94,12 @@ public class ProfileController {
 		profile.updatedAt = Instant.now();
 		if (profile.publishedAt == null) profile.publishedAt = profile.updatedAt;
 		representatives.save(profile);
-		return Map.of("message", "Your profile is now published.");
+		return Map.of("message", "Your profile is now published.", "partyLogoUrl", partyLogoUrl(profile.party));
+	}
+
+	private String partyLogoUrl(String party) {
+		return partyLogos.logoUrlsFor(java.util.Collections.singletonList(party))
+				.getOrDefault(PartyLogoService.normalize(party), "");
 	}
 
 	static void apply(ProfileSubmission submission, RepresentativeDocument profile) {

@@ -1,10 +1,14 @@
 package com.example.thepoliticalface.api;
 
 import com.example.thepoliticalface.api.model.RepresentativeDocument;
+import com.example.thepoliticalface.api.dto.BoundaryLocateRequest;
 import com.example.thepoliticalface.api.repository.CommentRepository;
 import com.example.thepoliticalface.api.repository.RepresentativeRepository;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,12 +25,14 @@ public class PublicDirectoryController {
 	private final DirectoryService directoryService;
 	private final RepresentativeRepository representatives;
 	private final CommentRepository comments;
+	private final GeographyService geography;
 
 	public PublicDirectoryController(DirectoryService directoryService, RepresentativeRepository representatives,
-			CommentRepository comments) {
+			CommentRepository comments, GeographyService geography) {
 		this.directoryService = directoryService;
 		this.representatives = representatives;
 		this.comments = comments;
+		this.geography = geography;
 	}
 
 	@GetMapping("/representatives")
@@ -47,8 +53,16 @@ public class PublicDirectoryController {
 	}
 
 	@GetMapping("/posts")
-	public List<PublicPost> posts(@RequestParam(required = false) String state) {
-		return directoryService.findPosts(state);
+	public List<PublicPost> posts(@RequestParam(required = false) String state,
+			@RequestParam(required = false) String category,
+			@RequestParam(required = false) String wardCode,
+			@RequestParam(required = false) String districtCode) {
+		return directoryService.findPosts(state, category, wardCode, districtCode);
+	}
+
+	@PostMapping("/boundaries/locate")
+	public AdministrativeLocation locate(@Valid @RequestBody BoundaryLocateRequest request) {
+		return geography.locate(request.latitude(), request.longitude());
 	}
 
 	@GetMapping("/posts/{id}/comments")

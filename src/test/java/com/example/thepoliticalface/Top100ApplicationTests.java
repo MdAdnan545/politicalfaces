@@ -3,11 +3,14 @@ package com.example.thepoliticalface;
 import com.example.thepoliticalface.api.model.RepresentativeDocument;
 import com.example.thepoliticalface.api.model.PostDocument;
 import com.example.thepoliticalface.api.model.AccountDocument;
+import com.example.thepoliticalface.api.model.BoundaryDocument;
 import com.example.thepoliticalface.api.repository.AccountRepository;
+import com.example.thepoliticalface.api.repository.BoundaryRepository;
 import com.example.thepoliticalface.api.repository.CommentRepository;
 import com.example.thepoliticalface.api.repository.PostLikeRepository;
 import com.example.thepoliticalface.api.repository.PostRepository;
 import com.example.thepoliticalface.api.repository.RepresentativeRepository;
+import com.example.thepoliticalface.api.repository.PartyLogoRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,7 @@ import java.util.Optional;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -45,7 +49,9 @@ class Top100ApplicationTests {
 	private MockMvc mockMvc;
 
 	@MockitoBean private AccountRepository accounts;
+	@MockitoBean private BoundaryRepository boundaries;
 	@MockitoBean private RepresentativeRepository representatives;
+	@MockitoBean private PartyLogoRepository partyLogos;
 	@MockitoBean private PostRepository posts;
 	@MockitoBean private PostLikeRepository likes;
 	@MockitoBean private CommentRepository comments;
@@ -90,12 +96,32 @@ class Top100ApplicationTests {
 		post.category = "Community";
 		post.createdAt = Instant.parse("2026-01-01T00:00:00Z");
 		post.mediaUrls = List.of();
-		when(posts.findByRepresentativeIdInOrderByCreatedAtDesc(List.of(profile.id)))
+		when(posts.findAllByOrderByCreatedAtDescIdAsc())
 				.thenReturn(List.of(post));
 
 		mockMvc.perform(get("/api/public/posts"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].title").value("Community update"));
+	}
+
+	@Test
+	void publicBoundaryLocateAcceptsCoordinatesInJsonAndReturnsOnlyHierarchy() throws Exception {
+		BoundaryDocument state = new BoundaryDocument();
+		state.code = "state-1";
+		state.name = "State";
+		state.level = "STATE";
+		state.geometry = java.util.Map.of("type", "Polygon", "coordinates", List.of(List.of(
+				List.of(70.0, 10.0), List.of(80.0, 10.0), List.of(80.0, 20.0),
+				List.of(70.0, 20.0), List.of(70.0, 10.0))));
+		when(boundaries.findContainingPoint(ArgumentMatchers.any())).thenReturn(List.of(state));
+
+		mockMvc.perform(post("/api/public/boundaries/locate")
+						.contentType(APPLICATION_JSON)
+						.content("{\"latitude\":12.5,\"longitude\":78.5}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.state.code").value("state-1"))
+				.andExpect(jsonPath("$.state.name").value("State"))
+				.andExpect(jsonPath("$.ward").value(nullValue()));
 	}
 
 	@Test

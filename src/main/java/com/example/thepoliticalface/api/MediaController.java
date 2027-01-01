@@ -34,5 +34,6 @@ public class MediaController {
 		} catch (IllegalArgumentException exception) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
 		}
+
 	}
 }

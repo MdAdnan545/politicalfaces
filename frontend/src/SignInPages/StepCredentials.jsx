@@ -15,21 +15,21 @@ export default function StepCredentials({ data, updateFields, onNext }) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+        <label className="mb-2 block text-sm font-semibold text-[#455349]">Email address</label>
         <input
           type="email"
           required
           value={data.email}
           onChange={(e) => updateFields({ email: e.target.value })}
           placeholder="name@example.com"
-          className="w-full px-3 py-2 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0a66c2] focus:border-transparent"
+          className="w-full rounded-lg border border-[#dfe5dc] bg-[#fcfcf8] px-4 py-3 text-sm text-[#202b24] outline-none transition placeholder:text-[#a0a69e] focus:border-[#52745a] focus:ring-4 focus:ring-[#264d3a]/10"
         />
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label className="mb-2 block text-sm font-semibold text-[#455349]">
           Password (12+ characters)
         </label>
         <div className="relative">
@@ -39,12 +39,13 @@ export default function StepCredentials({ data, updateFields, onNext }) {
             minLength={12}
             value={data.password}
             onChange={(e) => updateFields({ password: e.target.value })}
-            className="w-full px-3 py-2 pr-14 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0a66c2] focus:border-transparent"
+            autoComplete="new-password"
+            className="w-full rounded-lg border border-[#dfe5dc] bg-[#fcfcf8] px-4 py-3 pr-16 text-sm text-[#202b24] outline-none transition focus:border-[#52745a] focus:ring-4 focus:ring-[#264d3a]/10"
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#0a66c2] hover:underline"
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#45664d] hover:text-[#183b2c]"
           >
             {showPassword ? 'Hide' : 'Show'}
           </button>
@@ -52,7 +53,7 @@ export default function StepCredentials({ data, updateFields, onNext }) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label className="mb-2 block text-sm font-semibold text-[#455349]">
           Confirm password
         </label>
         <input
@@ -62,16 +63,20 @@ export default function StepCredentials({ data, updateFields, onNext }) {
           autoComplete="new-password"
           value={data.confirmPassword}
           onChange={(e) => updateFields({ confirmPassword: e.target.value })}
-          className="w-full px-3 py-2 border border-gray-400 rounded-md focus:outline-none focus:ring-2 focus:ring-[#0a66c2]"
+          className="w-full rounded-lg border border-[#dfe5dc] bg-[#fcfcf8] px-4 py-3 text-sm text-[#202b24] outline-none transition focus:border-[#52745a] focus:ring-4 focus:ring-[#264d3a]/10"
         />
       </div>
-      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+      {error && (
+        <p className="rounded-lg border border-[#f1d8d2] bg-[#fcf2ef] px-4 py-3 text-sm text-[#a04e44]" role="alert">
+          {error}
+        </p>
+      )}
 
       <button
         type="submit"
-        className="w-full py-2.5 mt-2 bg-blue-950 hover:bg-[#004182] !text-white font-semibold rounded-full transition-colors"
+        className="mt-2 inline-flex w-full items-center justify-center rounded-lg bg-[#264d3a] px-5 py-3.5 text-sm font-bold !text-white transition-colors hover:bg-[#183b2c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#264d3a]"
       >
-        Continue
+        Continue to your name
       </button>
     </form>
   );

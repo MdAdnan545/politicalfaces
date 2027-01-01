@@ -7,6 +7,7 @@ import com.example.thepoliticalface.api.model.AccountDocument;
 import com.example.thepoliticalface.api.repository.AccountRepository;
 import com.example.thepoliticalface.api.repository.SubscriptionRecordRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -30,14 +31,22 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtEncoder jwtEncoder;
 	private final long lifetimeMinutes;
+	private final GeographyService geography;
 
 	public AuthService(AccountRepository accounts, SubscriptionRecordRepository subscriptions, PasswordEncoder passwordEncoder,
 			JwtEncoder jwtEncoder, @Value("${app.jwt.lifetime-minutes}") long lifetimeMinutes) {
+		this(accounts, subscriptions, passwordEncoder, jwtEncoder, lifetimeMinutes, null);
+	}
+
+	@Autowired
+	public AuthService(AccountRepository accounts, SubscriptionRecordRepository subscriptions, PasswordEncoder passwordEncoder,
+			JwtEncoder jwtEncoder, @Value("${app.jwt.lifetime-minutes}") long lifetimeMinutes, GeographyService geography) {
 		this.accounts = accounts;
 		this.subscriptions = subscriptions;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtEncoder = jwtEncoder;
 		this.lifetimeMinutes = lifetimeMinutes;
+		this.geography = geography;
 	}
 
 	public LoginResponse signup(SignupRequest request) {
@@ -53,6 +62,15 @@ public class AuthService {
 		account.lastName = request.lastName().trim();
 		account.country = request.country().trim();
 		account.city = request.city().trim();
+		if ((request.latitude() == null) != (request.longitude() == null)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide both latitude and longitude.");
+		}
+		if (request.latitude() != null) {
+			if (geography == null) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location resolution is unavailable.");
+			}
+			applyLocation(account, geography.locate(request.latitude(), request.longitude()));
+		}
 		account.role = "USER";
 		account.status = "ACTIVE";
 		account.createdAt = Instant.now();
@@ -94,7 +112,33 @@ public class AuthService {
 				.build();
 		String token = jwtEncoder.encode(JwtEncoderParameters.from(
 				org.springframework.security.oauth2.jwt.JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
-		return new LoginResponse(token, "Bearer", lifetimeMinutes * 60, account.role, account.status);
+		return new LoginResponse(token, "Bearer", lifetimeMinutes * 60, account.role, account.status,
+				account.stateCode, account.stateName, account.districtCode, account.districtName,
+				account.constituencyCode, account.constituencyName, account.municipalityCode,
+				account.municipalityName, account.wardCode, account.wardName);
+	}
+
+	private void applyLocation(AccountDocument account, AdministrativeLocation location) {
+		if (location.state() != null) {
+			account.stateCode = location.state().code();
+			account.stateName = location.state().name();
+		}
+		if (location.district() != null) {
+			account.districtCode = location.district().code();
+			account.districtName = location.district().name();
+		}
+		if (location.constituency() != null) {
+			account.constituencyCode = location.constituency().code();
+			account.constituencyName = location.constituency().name();
+		}
+		if (location.municipality() != null) {
+			account.municipalityCode = location.municipality().code();
+			account.municipalityName = location.municipality().name();
+		}
+		if (location.ward() != null) {
+			account.wardCode = location.ward().code();
+			account.wardName = location.ward().name();
+		}
 	}
 
 	public LoginResponse promoteToRepresentative(String accountId) {

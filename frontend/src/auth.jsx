@@ -8,6 +8,17 @@ export function resolveMediaUrl(url) {
   return `${API}${url}`;
 }
 
+export function administrativeLocationFromResponse(response) {
+  if (!response) return null;
+  const location = {};
+  for (const level of ['state', 'district', 'constituency', 'municipality', 'ward']) {
+    const code = response[`${level}Code`];
+    const name = response[`${level}Name`];
+    if (code || name) location[level] = { code: code || '', name: name || '' };
+  }
+  return Object.keys(location).length ? location : null;
+}
+
 export async function apiRequest(path, { token, ...options } = {}) {
   const headers = new Headers(options.headers || {});
   if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -17,6 +28,9 @@ export async function apiRequest(path, { token, ...options } = {}) {
   if (!response.ok) {
     const error = new Error(body.detail || body.message || body.error || `Request failed (${response.status}).`);
     error.status = response.status;
+    if (response.status === 401 && token && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tpf:unauthorized'));
+    }
     throw error;
   }
   return body;
