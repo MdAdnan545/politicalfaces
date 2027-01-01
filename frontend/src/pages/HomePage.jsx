@@ -1,1 +1,5 @@
-export { HomePage } from "../App.jsx";
+import CommunityHome from "./CommunityHome.jsx";
+
+export default function HomePage() {
+  return <CommunityHome />;
+}
