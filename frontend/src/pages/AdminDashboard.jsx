@@ -12,6 +12,40 @@ import {
 } from "lucide-react";
 
 const BHARATLAS_API = "https://bharatlas.com/api/v1";
+const BHARATLAS_DOWNLOAD_HOSTS = new Set([
+  "bharatlas.com",
+  "data.bharatlas.com",
+]);
+
+function isBharatlasDownloadUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      BHARATLAS_DOWNLOAD_HOSTS.has(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function formatBytes(bytes) {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value < 0) return "Size unavailable";
+  if (value < 1024) return `${value} B`;
+  const units = ["KB", "MB", "GB"];
+  let size = value / 1024;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(1)} ${units[unit]}`;
+}
+
 export const AdminDashboard = () => {
 
   const { token, user, signOut } = useAuth();
@@ -686,12 +720,12 @@ export const AdminDashboard = () => {
                 >
                   <Upload size={15} />
                   {wardImportStarting
-                    ? "Starting ward import…"
+                    ? "Loading local ward data…"
                     : ["QUEUED", "RUNNING"].includes(wardImportJob?.status)
-                      ? "Importing wards…"
+                      ? "Loading ward data…"
                       : wardImportJob?.status === "COMPLETED"
-                        ? "Import wards again"
-                        : "Import approved ward polygons"}
+                        ? "Reload local ward file"
+                        : "Load approved ward polygons locally"}
                 </button>
                 {wardImportJob && (
                   <div className="mt-3">
@@ -700,8 +734,8 @@ export const AdminDashboard = () => {
                     ) : (
                       <PageStatus
                         message={wardImportJob.status === "COMPLETED"
-                          ? `Import complete: ${wardImportJob.imported.toLocaleString()} wards imported, ${wardImportJob.skipped.toLocaleString()} non-approved rows skipped (${wardImportJob.rowsSeen.toLocaleString()} source rows processed).`
-                          : `${wardImportJob.status === "QUEUED" ? "Queued" : "Importing"}: ${wardImportJob.imported.toLocaleString()} wards imported; ${wardImportJob.rowsSeen.toLocaleString()} rows processed.`}
+                          ? `Local file ready: ${wardImportJob.imported.toLocaleString()} approved wards indexed; ${wardImportJob.skipped.toLocaleString()} non-approved rows skipped (${wardImportJob.rowsSeen.toLocaleString()} source rows processed).`
+                          : `${wardImportJob.status === "QUEUED" ? "Queued" : "Loading"}: ${wardImportJob.imported.toLocaleString()} approved wards indexed; ${wardImportJob.rowsSeen.toLocaleString()} rows processed.`}
                       />
                     )}
                   </div>
@@ -711,7 +745,7 @@ export const AdminDashboard = () => {
             <div className="mt-3 flex flex-wrap gap-[7px]">
               {Object.entries(selectedBharatlasLayer.downloads || {}).map(
                 ([format, download]) =>
-                  isBharatlasDownloadUrl(download.url) && (
+                  download && isBharatlasDownloadUrl(download.url) && (
                     <a
                       key={format}
                       href={download.url}

@@ -2,15 +2,13 @@ package com.example.thepoliticalface.api;
 
 import com.example.thepoliticalface.api.model.BoundaryDocument;
 import com.example.thepoliticalface.api.repository.BoundaryRepository;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.BulkOperations;
-import org.springframework.data.mongodb.core.FindAndReplaceOptions;
-import org.springframework.data.mongodb.core.query.Query;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.io.ByteArrayInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +16,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
 
 class GeographyServiceTests {
 
@@ -51,11 +47,10 @@ class GeographyServiceTests {
 	@Test
 	void locateReturnsImportedHierarchyAndLeavesMissingWardNull() {
 		BoundaryRepository repository = mock(BoundaryRepository.class);
-		MongoTemplate mongoTemplate = mock(MongoTemplate.class);
 		when(repository.findContainingPoint(any()))
 				.thenReturn(List.of(boundary("state", "STATE", null, 0, 0, 10, 10),
 						boundary("district", "DISTRICT", "state", 1, 1, 9, 9)));
-		GeographyService service = new GeographyService(repository, mongoTemplate, new ObjectMapper());
+		GeographyService service = new GeographyService(repository, new ObjectMapper());
 
 		AdministrativeLocation location = service.locate(1.5, 1.5);
 
@@ -67,8 +62,7 @@ class GeographyServiceTests {
 	@Test
 	void importsApprovedSbmWardWithWardNumberAndAdministrativeMetadata() throws Exception {
 		ObjectMapper objectMapper = new ObjectMapper();
-		GeographyService service = new GeographyService(mock(BoundaryRepository.class),
-				mock(MongoTemplate.class), objectMapper);
+		GeographyService service = new GeographyService(mock(BoundaryRepository.class), objectMapper);
 		var feature = objectMapper.readTree("""
 				{
 				  "type": "Feature",
@@ -103,15 +97,25 @@ class GeographyServiceTests {
 	}
 
 	@Test
-	void streamsOnlyApprovedSbmWardFeaturesIntoMongoBatches() throws Exception {
-		MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-		BulkOperations bulkOperations = mock(BulkOperations.class);
-		when(mongoTemplate.bulkOps(any(BulkOperations.BulkMode.class), eq(BoundaryDocument.class)))
-				.thenReturn(bulkOperations);
-		when(bulkOperations.replaceOne(any(Query.class), any(BoundaryDocument.class), any(FindAndReplaceOptions.class)))
-				.thenReturn(bulkOperations);
-		GeographyService service = new GeographyService(mock(BoundaryRepository.class),
-				mongoTemplate, new ObjectMapper());
+	void keepsApprovedGeometryWhenSourceLocationLabelsAreBlank() throws Exception {
+		ObjectMapper objectMapper = new ObjectMapper();
+		GeographyService service = new GeographyService(mock(BoundaryRepository.class), objectMapper);
+		var feature = objectMapper.readTree("""
+				{"type":"Feature","properties":{"objectid":34,"status":"APPROVED","statename":" ","ulbname":" ","wardname":"","wardcode":null},
+				 "geometry":{"type":"Polygon","coordinates":[[[74,13],[75,13],[75,14],[74,14],[74,13]]]}}
+				""");
+
+		BoundaryDocument ward = service.parseSbmWardFeature(feature, "admin-id", Instant.EPOCH);
+
+		assertEquals("sbm-ward:34", ward.code);
+		assertEquals("Ward boundary 34", ward.name);
+	}
+
+	@Test
+	void indexesApprovedSbmWardFeaturesLocallyWithoutWritingBoundariesToMongo() throws Exception {
+		BoundaryRepository repository = mock(BoundaryRepository.class);
+		when(repository.findContainingPoint(any())).thenReturn(List.of());
+		GeographyService service = new GeographyService(repository, new ObjectMapper());
 		String geoJson = """
 				{"type":"FeatureCollection","features":[
 				  {"type":"Feature","properties":{"objectid":1,"status":"APPROVED","statecode":"29","statename":"Karnataka","ulbcode":"7","ulbname":"Town","wardcode":"2","wardname":"Central"},"geometry":{"type":"Polygon","coordinates":[[[74,13],[75,13],[75,14],[74,14],[74,13]]]}},
@@ -119,13 +123,22 @@ class GeographyServiceTests {
 				]}
 				""";
 
-		GeographyService.SbmWardImportResult result = service.importSbmGeoJson(
-				new ByteArrayInputStream(geoJson.getBytes(StandardCharsets.UTF_8)), "admin-id", (rows, imported) -> {});
+		Path sourceFile = Files.createTempFile("sbm-wards-test-", ".geojson");
+		GeographyService.SbmWardImportResult result;
+		try {
+			Files.writeString(sourceFile, geoJson, StandardCharsets.UTF_8);
+			result = service.importSbmGeoJson(Files.newInputStream(sourceFile), "admin-id",
+					(rows, imported) -> {}, sourceFile);
+			AdministrativeLocation location = service.locate(13.5, 74.5);
+			assertEquals("sbm-ward:1", location.ward().code());
+			assertEquals("Karnataka", location.state().name());
+		} finally {
+			Files.deleteIfExists(sourceFile);
+		}
 
 		assertEquals(2, result.rowsSeen());
 		assertEquals(1, result.imported());
 		assertEquals(1, result.skipped());
-		verify(bulkOperations).execute();
 	}
 
 	@Test
@@ -138,11 +151,9 @@ class GeographyServiceTests {
 		ward.districtName = "Uttarakannada";
 		ward.municipalityCode = "900426";
 		ward.municipalityName = "Jaali (Tp)";
-		MongoTemplate mongoTemplate = mock(MongoTemplate.class);
 		BoundaryRepository repository = mock(BoundaryRepository.class);
 		when(repository.findContainingPoint(any())).thenReturn(List.of(ward));
-		GeographyService service = new GeographyService(repository,
-				mongoTemplate, new ObjectMapper());
+		GeographyService service = new GeographyService(repository, new ObjectMapper());
 
 		AdministrativeLocation location = service.locate(5, 5);
 

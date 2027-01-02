@@ -2,11 +2,6 @@ package com.example.thepoliticalface.api;
 
 import com.example.thepoliticalface.api.model.BoundaryDocument;
 import com.example.thepoliticalface.api.repository.BoundaryRepository;
-import org.springframework.data.mongodb.core.BulkOperations;
-import org.springframework.data.mongodb.core.FindAndReplaceOptions;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -16,15 +11,21 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -50,19 +51,23 @@ public class GeographyService {
 	private static final int MAX_FILE_BYTES = 25 * 1024 * 1024;
 	private static final int MAX_FEATURES = 5000;
 	private static final int MAX_VERTICES_PER_FEATURE = 100_000;
+	private static final int MAX_SBM_VERTICES_PER_FEATURE = 200_000;
 
 	private final BoundaryRepository boundaries;
-	private final MongoTemplate mongoTemplate;
 	private final ObjectMapper objectMapper;
 	private final ObjectReader streamingFeatureReader;
+	@Value("${app.geography.sbm-wards-file:data/SBM_Wards.geojson}")
+	private String sbmWardsFilePath;
+	private volatile List<SbmWardEntry> localSbmWards = List.of();
+	private volatile Path localSbmWardsSource;
+	private volatile boolean sbmWardIndexLoaded;
 	private final HttpClient httpClient = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(20))
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.build();
 
-	public GeographyService(BoundaryRepository boundaries, MongoTemplate mongoTemplate, ObjectMapper objectMapper) {
+	public GeographyService(BoundaryRepository boundaries, ObjectMapper objectMapper) {
 		this.boundaries = boundaries;
-		this.mongoTemplate = mongoTemplate;
 		this.objectMapper = objectMapper;
 		this.streamingFeatureReader = objectMapper.readerFor(JsonNode.class)
 				.without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -85,11 +90,19 @@ public class GeographyService {
 				|| latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide valid finite latitude and longitude coordinates.");
 		}
+		ensureLocalSbmWardIndexLoaded();
 		List<BoundaryDocument> matches = boundaries.findContainingPoint(
 						new org.springframework.data.mongodb.core.geo.GeoJsonPoint(longitude, latitude)).stream()
+				.filter(boundary -> localSbmWardsSource == null || !"WARD".equals(boundary.level)
+						|| boundary.code == null || !boundary.code.startsWith("sbm-ward:"))
 				.sorted(Comparator.comparing((BoundaryDocument boundary) -> boundary.level)
 						.thenComparing(boundary -> boundary.code))
-				.toList();
+				.collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+		BoundaryDocument localWard = findLocalSbmWard(latitude, longitude);
+		if (localWard != null && matches.stream().noneMatch(boundary -> "WARD".equals(boundary.level)
+				&& boundary.code != null && boundary.code.startsWith("sbm-ward:"))) {
+			matches.add(localWard);
+		}
 		Map<String, BoundaryDocument> byCode = new HashMap<>();
 		matches.forEach(boundary -> byCode.put(boundary.code, boundary));
 		List<String> deepestFirst = List.of("WARD", "MUNICIPALITY", "CONSTITUENCY", "DISTRICT", "STATE");
@@ -198,38 +211,28 @@ public class GeographyService {
 
 	public SbmWardImportResult importSbmWards(String importedBy,
 			BiConsumer<Integer, Integer> progress) throws IOException, InterruptedException {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(SBM_WARDS_URL))
-				.timeout(Duration.ofMinutes(20))
-				.header("Accept", "application/geo+json, application/json")
-				.header("User-Agent", "ThePoliticalFace/1.0 (ward-boundary-import)")
-				.GET()
-				.build();
-		HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
-		if (response.statusCode() != 200) {
-			try (InputStream ignored = response.body()) {
-				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-						"Ward dataset download returned HTTP " + response.statusCode() + ".");
-			}
-		}
-		long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1);
-		if (contentLength > MAX_SBM_FILE_BYTES) {
-			try (InputStream ignored = response.body()) {
-				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Ward dataset exceeded the 350 MiB import limit.");
-			}
-		}
-		try (InputStream input = new SizeLimitedInputStream(response.body(), MAX_SBM_FILE_BYTES)) {
-			return importSbmGeoJson(input, importedBy, progress);
+		Path dataFile = Path.of(sbmWardsFilePath).toAbsolutePath().normalize();
+		Files.createDirectories(dataFile.getParent());
+		if (!Files.exists(dataFile)) downloadSbmWardFile(dataFile);
+		try (InputStream input = Files.newInputStream(dataFile)) {
+			return importSbmGeoJson(input, importedBy, progress, dataFile);
 		} catch (tools.jackson.core.JacksonException exception) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-					"The downloaded ward dataset was not valid GeoJSON.", exception);
+					"The local ward dataset is not valid GeoJSON.", exception);
 		}
 	}
 
 	SbmWardImportResult importSbmGeoJson(InputStream input, String importedBy,
 			BiConsumer<Integer, Integer> progress) throws IOException {
+		return importSbmGeoJson(input, importedBy, progress, null);
+	}
+
+	SbmWardImportResult importSbmGeoJson(InputStream input, String importedBy,
+			BiConsumer<Integer, Integer> progress, Path sourceFile) throws IOException {
 		Instant importedAt = Instant.now();
 		Set<String> sourceIds = new HashSet<>();
-		List<BoundaryDocument> batch = new ArrayList<>(IMPORT_BATCH_SIZE);
+		List<SbmWardEntry> batch = new ArrayList<>(IMPORT_BATCH_SIZE);
+		List<SbmWardEntry> indexedWards = new ArrayList<>();
 		int processed = 0;
 		int imported = 0;
 		int skipped = 0;
@@ -254,7 +257,9 @@ public class GeographyService {
 				featuresFound = true;
 				while (parser.nextToken() != JsonToken.END_ARRAY) {
 					if (parser.currentToken() != JsonToken.START_OBJECT) throw invalidSbmGeoJson();
+					long featureStart = parser.currentTokenLocation().getByteOffset();
 					JsonNode feature = streamingFeatureReader.readValue(parser);
+					long featureEnd = parser.currentLocation().getByteOffset();
 					processed++;
 					String status = text(feature.get("properties"), "status").trim();
 					if (!"APPROVED".equalsIgnoreCase(status)) {
@@ -265,9 +270,9 @@ public class GeographyService {
 							throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
 									"The ward dataset contains duplicate feature identifiers.");
 						}
-						batch.add(ward);
+						batch.add(indexEntry(ward, featureStart, featureEnd));
 						if (batch.size() >= IMPORT_BATCH_SIZE) {
-							saveWardBatch(batch);
+							indexedWards.addAll(batch);
 							imported += batch.size();
 							batch.clear();
 							progress.accept(processed, imported);
@@ -278,21 +283,133 @@ public class GeographyService {
 		}
 		if (!featureCollectionType || !featuresFound || processed == 0) throw invalidSbmGeoJson();
 		if (!batch.isEmpty()) {
-			saveWardBatch(batch);
+			indexedWards.addAll(batch);
 			imported += batch.size();
 		}
+		localSbmWards = List.copyOf(indexedWards);
+		localSbmWardsSource = sourceFile;
+		sbmWardIndexLoaded = true;
 		progress.accept(processed, imported);
 		return new SbmWardImportResult(processed, imported, skipped);
 	}
 
-	private void saveWardBatch(List<BoundaryDocument> batch) {
-		BulkOperations operations = mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, BoundaryDocument.class);
-		for (BoundaryDocument ward : batch) {
-			operations.replaceOne(Query.query(Criteria.where("_id").is(ward.code)), ward,
-					FindAndReplaceOptions.options().upsert());
+	private void downloadSbmWardFile(Path dataFile) throws IOException, InterruptedException {
+		HttpRequest request = HttpRequest.newBuilder(URI.create(SBM_WARDS_URL))
+				.timeout(Duration.ofMinutes(20))
+				.header("Accept", "application/geo+json, application/json")
+				.header("User-Agent", "ThePoliticalFace/1.0 (ward-boundary-import)")
+				.GET()
+				.build();
+		HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+		if (response.statusCode() != 200) {
+			try (InputStream ignored = response.body()) {
+				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+						"Ward dataset download returned HTTP " + response.statusCode() + ".");
+			}
+
 		}
-		operations.execute();
+		long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1);
+		if (contentLength > MAX_SBM_FILE_BYTES) {
+			try (InputStream ignored = response.body()) {
+				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Ward dataset exceeded the 350 MiB download limit.");
+			}
+		}
+		Path temporaryFile = Files.createTempFile(dataFile.getParent(), "SBM_Wards-", ".geojson.tmp");
+		try {
+			try (InputStream input = new SizeLimitedInputStream(response.body(), MAX_SBM_FILE_BYTES)) {
+				Files.copy(input, temporaryFile, StandardCopyOption.REPLACE_EXISTING);
+			}
+			try {
+				Files.move(temporaryFile, dataFile, StandardCopyOption.ATOMIC_MOVE);
+			} catch (AtomicMoveNotSupportedException exception) {
+				Files.move(temporaryFile, dataFile, StandardCopyOption.REPLACE_EXISTING);
+			}
+		} finally {
+			Files.deleteIfExists(temporaryFile);
+		}
 	}
+
+	private void ensureLocalSbmWardIndexLoaded() {
+		if (sbmWardIndexLoaded) return;
+		synchronized (this) {
+			if (sbmWardIndexLoaded) return;
+			if (sbmWardsFilePath == null) {
+				sbmWardIndexLoaded = true;
+				return;
+			}
+			Path dataFile = Path.of(sbmWardsFilePath).toAbsolutePath().normalize();
+			if (!Files.isRegularFile(dataFile)) {
+				sbmWardIndexLoaded = true;
+				return;
+			}
+			try (InputStream input = Files.newInputStream(dataFile)) {
+				importSbmGeoJson(input, "local-file", (rows, imported) -> {}, dataFile);
+			} catch (IOException exception) {
+				throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+						"Could not load local ward boundaries from " + dataFile + ".", exception);
+			}
+		}
+	}
+
+	private SbmWardEntry indexEntry(BoundaryDocument ward, long featureStart, long featureEnd) {
+		double[] bounds = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
+				Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
+		collectBounds(ward.geometry.get("coordinates"), bounds);
+		ward.geometry = null;
+		return new SbmWardEntry(ward, bounds[0], bounds[1], bounds[2], bounds[3],
+				featureStart, featureEnd);
+	}
+
+	private void collectBounds(Object value, double[] bounds) {
+		if (value instanceof List<?> position && position.size() >= 2
+				&& position.get(0) instanceof Number longitude && position.get(1) instanceof Number latitude) {
+			bounds[0] = Math.min(bounds[0], longitude.doubleValue());
+			bounds[1] = Math.min(bounds[1], latitude.doubleValue());
+			bounds[2] = Math.max(bounds[2], longitude.doubleValue());
+			bounds[3] = Math.max(bounds[3], latitude.doubleValue());
+			return;
+		}
+		if (value instanceof List<?> items) {
+			for (Object item : items) collectBounds(item, bounds);
+		}
+	}
+
+	private BoundaryDocument findLocalSbmWard(double latitude, double longitude) {
+		for (SbmWardEntry entry : localSbmWards) {
+			if (longitude >= entry.minLongitude && longitude <= entry.maxLongitude
+					&& latitude >= entry.minLatitude && latitude <= entry.maxLatitude) {
+				BoundaryDocument candidate = readLocalSbmWard(entry);
+				if (candidate != null && pointInGeometry(candidate.geometry, longitude, latitude)) {
+					return candidate;
+				}
+			}
+		}
+		return null;
+	}
+
+	private BoundaryDocument readLocalSbmWard(SbmWardEntry entry) {
+		if (localSbmWardsSource == null || entry.featureStart < 0 || entry.featureEnd <= entry.featureStart) {
+			return null;
+		}
+		long featureSize = entry.featureEnd - entry.featureStart;
+		if (featureSize > Integer.MAX_VALUE) {
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+					"An indexed ward feature exceeds the supported local file size.");
+		}
+		byte[] featureBytes = new byte[(int) featureSize];
+		try (RandomAccessFile file = new RandomAccessFile(localSbmWardsSource.toFile(), "r")) {
+			file.seek(entry.featureStart);
+			file.readFully(featureBytes);
+			JsonNode feature = objectMapper.readTree(featureBytes);
+			return parseSbmWardFeature(feature, "local-file", Instant.now());
+		} catch (IOException exception) {
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+					"Could not read the matching ward from the local data file.", exception);
+		}
+	}
+
+	private record SbmWardEntry(BoundaryDocument boundary, double minLongitude, double minLatitude,
+			double maxLongitude, double maxLatitude, long featureStart, long featureEnd) {}
 
 	BoundaryDocument parseSbmWardFeature(JsonNode feature, String importedBy, Instant importedAt) {
 		JsonNode properties = feature == null ? null : feature.get("properties");
@@ -308,11 +425,13 @@ public class GeographyService {
 		String ulbName = textValue(properties, "ulbname").trim();
 		String wardName = textValue(properties, "wardname").trim();
 		String wardNumber = textValue(properties, "wardcode").trim();
-		if (objectId.isBlank() || stateCode.isBlank() || stateName.isBlank()
-				|| ulbCode.isBlank() || ulbName.isBlank()
-				|| wardName.isBlank() && wardNumber.isBlank()) {
+		if (objectId.isBlank()) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-					"The ward dataset contains an approved feature without required location identifiers.");
+					"The ward dataset contains an approved feature without a stable identifier.");
+		}
+		if (wardName.isBlank() && wardNumber.isBlank()) {
+			String remark = textValue(properties, "remark").trim();
+			wardName = remark.matches("(?i)^ward\\s+\\S+.*") ? remark : "Ward boundary " + objectId;
 		}
 		String geometryType = textValue(geometry, "type");
 		JsonNode coordinates = geometry == null ? null : geometry.get("coordinates");
@@ -322,7 +441,7 @@ public class GeographyService {
 					"The ward dataset contains an approved feature without polygon geometry.");
 		}
 		int vertices = countAndValidateCoordinates(coordinates, 0);
-		if (vertices < 4 || vertices > MAX_VERTICES_PER_FEATURE) {
+		if (vertices < 4 || vertices > MAX_SBM_VERTICES_PER_FEATURE) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
 					"An approved ward polygon exceeds the supported coordinate limit.");
 		}
@@ -363,7 +482,7 @@ public class GeographyService {
 		int count = 0;
 		for (JsonNode child : node) {
 			count += countAndValidateCoordinates(child, depth + 1);
-			if (count > MAX_VERTICES_PER_FEATURE) return count;
+			if (count > MAX_SBM_VERTICES_PER_FEATURE) return count;
 		}
 		return count;
 	}

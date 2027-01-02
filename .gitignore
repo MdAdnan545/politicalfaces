@@ -38,6 +38,7 @@ frontend/dist/
 frontend/.env
 backend/.env
 backend/.env.*
+backend/data/SBM_Wards.geojson
 .env
 .env.*
 !backend/.env.example
