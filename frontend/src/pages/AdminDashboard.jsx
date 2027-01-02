@@ -296,7 +296,8 @@ export const AdminDashboard = () => {
         <form className="dashboard-form" onSubmit={importBoundaries}>
           <label className="wide-field file-field">
             <Upload size={15} />
-            GeoJSON FeatureCollection
+            GeoJSON FeatureCollections
+
             <input
               name="file"
               type="file"
@@ -314,7 +315,7 @@ export const AdminDashboard = () => {
             />
           </label>
           <label>
-            Data license
+            Data licenses
             <input
               name="license"
               required
